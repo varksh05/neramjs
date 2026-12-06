@@ -1,7 +1,5 @@
-import { daysInMonth } from '../calendar.ts'
-import { neram, type NeramInput } from '../neram.ts'
-import { normalizeZone, utcFromParts, wallOfMs, wallToEpoch } from '../zone.ts'
-import { Schedule } from './schedule.ts'
+import { neram, type NeramInput } from 'neramjs'
+import { daysInMonth, normalizeZone, Schedule, utcFromParts, wallOfMs, wallToEpoch } from 'neramjs/internal'
 
 export interface CronOptions {
   /** Zone the expression is read in. Default: neram's default zone (local). */

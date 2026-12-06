@@ -1,0 +1,72 @@
+{
+  "name": "@neramjs/slots",
+  "version": "0.1.0",
+  "description": "Booking slots from opening hours: list free slots, check a time in microseconds, and keep frontend and backend in step with one JSON config. Time zones and daylight saving handled by neramjs.",
+  "keywords": [
+    "booking",
+    "slots",
+    "appointments",
+    "scheduling",
+    "availability",
+    "opening-hours",
+    "calendar",
+    "timezone",
+    "neramjs"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/varksh05/neramjs.git",
+    "directory": "packages/slots"
+  },
+  "homepage": "https://neramjs-website.vercel.app/docs/slots/",
+  "bugs": {
+    "url": "https://github.com/varksh05/neramjs/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./schema.json": "./schema.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "schema.json",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/test.mjs",
+    "test:dist": "npm run build && node scripts/test.mjs --dist",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p test/types/tsconfig.json",
+    "test:package": "npm run build && node scripts/check-package.mjs",
+    "parity": "node scripts/parity.mjs",
+    "bench": "node scripts/bench.mjs",
+    "prepublishOnly": "npm run typecheck && npm run test:dist && node scripts/check-package.mjs"
+  },
+  "peerDependencies": {
+    "neramjs": "^0.2.8 || ^0.3.0"
+  },
+  "devDependencies": {
+    "neramjs": "file:../..",
+    "@neramjs/recur": "file:../recur"
+  }
+}

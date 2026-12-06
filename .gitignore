@@ -4,3 +4,5 @@ dist/
 .DS_Store
 .test-js/
 coverage/
+packages/slots/schema.json
+.types-check-*/

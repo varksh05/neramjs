@@ -1,16 +1,17 @@
 /**
  * Builds dist/:
- *   index.js, recur/index.js (+ .d.ts)   ESM, from tsc
- *   neram.min.js, recur.min.js            minified ESM bundles (neramjs/min, neramjs/recur/min)
- *   cjs/neram.cjs                         one CommonJS bundle holding core and recur, so both share one copy
- *   index.cjs, recur/index.cjs (+ .d.cts) what require('neramjs') and require('neramjs/recur') load
+ *   index.js, internal.js (+ .d.ts)       ESM, from tsc
+ *   neram.min.js                          minified ESM bundle (neramjs/min)
+ *   cjs/neram.cjs                         one CommonJS bundle holding core and the internals, so both share one copy
+ *   index.cjs, internal.cjs (+ .d.cts)    what require('neramjs') and require('neramjs/internal') load
  *   neram.global.js                       script tag: window.neram
- *   neram.recur.global.js                 script tag: window.neram, with neram.recur
+ *
+ * neramjs/internal is not public API: it's what @neramjs/recur and @neramjs/cron (packages/) build on.
  *
  *   npm run build
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 
@@ -27,11 +28,9 @@ const entry = (name) => join(root, 'scripts', 'entries', name)
 
 await Promise.all([
   build({ ...common, entryPoints: [join(root, 'src/index.ts')], format: 'esm', outfile: join(dist, 'neram.min.js') }),
-  build({ ...common, entryPoints: [join(root, 'src/recur/index.ts')], format: 'esm', outfile: join(dist, 'recur.min.js') }),
   // Readable CommonJS for Node and tools that still require(): not minified, so stack traces stay useful.
   build({ ...common, minify: false, entryPoints: [entry('cjs.ts')], format: 'cjs', platform: 'node', outfile: join(dist, 'cjs', 'neram.cjs') }),
   build({ ...common, entryPoints: [entry('global.ts')], format: 'iife', platform: 'browser', outfile: join(dist, 'neram.global.js') }),
-  build({ ...common, entryPoints: [entry('global-recur.ts')], format: 'iife', platform: 'browser', outfile: join(dist, 'neram.recur.global.js') }),
 ])
 
 // require('neramjs') returns the neram function itself, as require('dayjs') does. The named exports hang off it,
@@ -49,8 +48,7 @@ Object.defineProperty(neram, 'default', { value: neram, writable: true, configur
 module.exports = neram
 `,
 )
-mkdirSync(join(dist, 'recur'), { recursive: true })
-writeFileSync(join(dist, 'recur', 'index.cjs'), `'use strict'\nmodule.exports = require('../cjs/neram.cjs').recur\n`)
+writeFileSync(join(dist, 'internal.cjs'), `'use strict'\nmodule.exports = require('./cjs/neram.cjs').internal\n`)
 
 // Types for require(). They point at the ESM declarations, so there is one set of types to keep right.
 const esm = `with { 'resolution-mode': 'import' }`
@@ -96,33 +94,33 @@ export = neram
 `,
 )
 writeFileSync(
-  join(dist, 'recur', 'index.d.cts'),
-  `import type * as R from './index.js' ${esm}
+  join(dist, 'internal.d.cts'),
+  `import type * as I from './internal.js' ${esm}
 
-export declare const rrule: typeof R.rrule
-export declare const parseRRule: typeof R.parseRRule
-export declare const cron: typeof R.cron
-export declare const RRule: typeof R.RRule
-export declare const Cron: typeof R.Cron
-export declare const Schedule: typeof R.Schedule
-export type RRule = R.RRule
-export type Cron = R.Cron
-export type Schedule = R.Schedule
-export type ByDay = R.ByDay
-export type Frequency = R.Frequency
-export type RRuleJSON = R.RRuleJSON
-export type RRuleOptions = R.RRuleOptions
-export type RRuleOverride = R.RRuleOverride
-export type RRuleOverrideJSON = R.RRuleOverrideJSON
-export type Weekday = R.Weekday
-export type CronOptions = R.CronOptions
-export type As = R.As
-export type Formatter<T = unknown> = R.Formatter<T>
-export type Instance<T> = R.Instance<T>
-export type OccurrenceRecord = R.OccurrenceRecord
-export type Out<A> = R.Out<A>
-export type OutputFormat = R.OutputFormat
-export type OutputMap = R.OutputMap
+export declare const civilFromDays: typeof I.civilFromDays
+export declare const dayOfYear: typeof I.dayOfYear
+export declare const daysInMonth: typeof I.daysInMonth
+export declare const daysInYear: typeof I.daysInYear
+export declare const weekOfYear: typeof I.weekOfYear
+export declare const weeksInYear: typeof I.weeksInYear
+export declare const formatList: typeof I.formatList
+export declare const localeData: typeof I.localeData
+export declare const ordinal: typeof I.ordinal
+export declare const normalizeZone: typeof I.normalizeZone
+export declare const utcFromParts: typeof I.utcFromParts
+export declare const wallOfMs: typeof I.wallOfMs
+export declare const wallToEpoch: typeof I.wallToEpoch
+export declare const INTERNAL_VERSION: typeof I.INTERNAL_VERSION
+export declare const Schedule: typeof I.Schedule
+export type Schedule = I.Schedule
+export type Wall = I.Wall
+export type As = I.As
+export type Formatter<T = unknown> = I.Formatter<T>
+export type Instance<T> = I.Instance<T>
+export type OccurrenceRecord = I.OccurrenceRecord
+export type Out<A> = I.Out<A>
+export type OutputFormat = I.OutputFormat
+export type OutputMap = I.OutputMap
 `,
 )
 console.log(`built neramjs ${version}`)

@@ -39,6 +39,93 @@ jobs:
         run: npm test
       - run: node scripts/run-tests.mjs --dist
 
+  recur:
+    name: '@neramjs/recur · Node ${{ matrix.node }} · ${{ matrix.os }}'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # The tests are TypeScript, which Node runs directly from 22.18.
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      # The package's neramjs dev dependency is this repo, so it needs neramjs built.
+      - run: npm run build
+      - run: npm ci
+        working-directory: packages/recur
+      - run: npm run typecheck
+        working-directory: packages/recur
+      - run: npm test
+        working-directory: packages/recur
+      - run: npm run test:dist
+        working-directory: packages/recur
+      - run: node scripts/check-package.mjs
+        working-directory: packages/recur
+
+  cron:
+    name: '@neramjs/cron · Node ${{ matrix.node }} · ${{ matrix.os }}'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # The tests are TypeScript, which Node runs directly from 22.18.
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      # The package's neramjs dev dependency is this repo, so it needs neramjs built.
+      - run: npm run build
+      - run: npm ci
+        working-directory: packages/cron
+      - run: npm run typecheck
+        working-directory: packages/cron
+      - run: npm test
+        working-directory: packages/cron
+      - run: npm run test:dist
+        working-directory: packages/cron
+      - run: node scripts/check-package.mjs
+        working-directory: packages/cron
+
+  slots:
+    name: '@neramjs/slots · Node ${{ matrix.node }} · ${{ matrix.os }}'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # The tests are TypeScript, which Node runs directly from 22.18.
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      # The package's neramjs dev dependency is this repo, so it needs neramjs built.
+      - run: npm run build
+      - run: npm ci
+        working-directory: packages/slots
+      - run: npm run typecheck
+        working-directory: packages/slots
+      - run: npm test
+        working-directory: packages/slots
+      - run: npm run test:dist
+        working-directory: packages/slots
+      - run: node scripts/check-package.mjs
+        working-directory: packages/slots
+
   time-zones:
     name: Test · TZ=${{ matrix.tz }}
     runs-on: ubuntu-latest
@@ -74,6 +161,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # The page also loads @neramjs/recur's and @neramjs/cron's script builds after neram.global.js.
+      - run: npm ci && npm run build
+        working-directory: packages/recur
+      - run: npm ci && npm run build
+        working-directory: packages/cron
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       # Every answer must match Node's, in three host time zones, and every zone's offset must match the
       # engine's own Intl.

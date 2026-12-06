@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.3.0 — unreleased
+
+Repeat rules and cron move out of neramjs into their own packages, so apps that only need dates install less.
+
+- **Breaking:** `neramjs/recur`, `neramjs/recur/min` and `neramjs/recur/global` are gone. Install the package you use:
+
+  ```bash
+  npm i @neramjs/recur   # rrule, parseRRule, RRule
+  npm i @neramjs/cron    # cron, Cron
+  ```
+
+  ```diff
+  - import { rrule, cron } from 'neramjs/recur'
+  + import { rrule } from '@neramjs/recur'
+  + import { cron } from '@neramjs/cron'
+  ```
+
+  The API and the answers are the same. On a page, load `neram.global.js` and then `recur.global.js` and/or
+  `cron.global.js`; both add to `neram.recur`, as `neram.recur.global.js` did.
+- New: [`@neramjs/slots`](packages/slots), booking slots from opening hours.
+- `neramjs/internal` holds the building blocks these packages share. It isn't public API: it can change in any release.
+- `neram.global.js` and `neram.min.js` are unchanged.
+
 ## 0.2.8 — 2026-12-05
 
 - README: each badge has a dark version for GitHub's dark theme, like the logo and the browser grid.

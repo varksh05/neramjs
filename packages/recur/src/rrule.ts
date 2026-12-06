@@ -1,10 +1,8 @@
-import { civilFromDays, dayOfYear, daysInMonth, daysInYear, weekOfYear, weeksInYear } from '../calendar.ts'
-import { formatList } from '../intl.ts'
-import { localeData, ordinal } from '../locale.ts'
-import { duration, type Duration, type DurationInput } from '../duration.ts'
-import { Neram, neram, type NeramInput } from '../neram.ts'
-import { normalizeZone, utcFromParts, wallOfMs, wallToEpoch, type Wall } from '../zone.ts'
-import { Schedule } from './schedule.ts'
+import { duration, Neram, neram, type Duration, type DurationInput, type NeramInput } from 'neramjs'
+import {
+  civilFromDays, dayOfYear, daysInMonth, daysInYear, formatList, localeData, normalizeZone, ordinal, utcFromParts,
+  Schedule, wallOfMs, wallToEpoch, weekOfYear, weeksInYear, type Wall,
+} from 'neramjs/internal'
 
 // ---------------------------------------------------------------------------
 // Public types

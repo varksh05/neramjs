@@ -1,7 +1,7 @@
 {
   "name": "neramjs",
-  "version": "0.2.8",
-  "description": "Tiny, immutable, timezone-aware dates with a Day.js-compatible API, plus RFC 5545 recurrence rules and cron schedules in any time zone. Zero dependencies.",
+  "version": "0.3.0",
+  "description": "Tiny, immutable, timezone-aware dates with a Day.js-compatible API. Zero dependencies. Recurrence rules and cron schedules are in @neramjs/recur, booking slots in @neramjs/slots.",
   "keywords": [
     "date",
     "time",
@@ -14,11 +14,6 @@
     "business-days",
     "i18n",
     "rfc9557",
-    "rrule",
-    "rfc5545",
-    "icalendar",
-    "recurrence",
-    "cron",
     "calendar"
   ],
   "license": "MIT",
@@ -47,20 +42,18 @@
         "default": "./dist/index.cjs"
       }
     },
-    "./recur": {
+    "./internal": {
       "import": {
-        "types": "./dist/recur/index.d.ts",
-        "default": "./dist/recur/index.js"
+        "types": "./dist/internal.d.ts",
+        "default": "./dist/internal.js"
       },
       "require": {
-        "types": "./dist/recur/index.d.cts",
-        "default": "./dist/recur/index.cjs"
+        "types": "./dist/internal.d.cts",
+        "default": "./dist/internal.cjs"
       }
     },
     "./min": "./dist/neram.min.js",
-    "./recur/min": "./dist/recur.min.js",
     "./global": "./dist/neram.global.js",
-    "./recur/global": "./dist/neram.recur.global.js",
     "./package.json": "./package.json"
   },
   "files": [

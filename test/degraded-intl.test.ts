@@ -29,7 +29,6 @@ Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', {
 
 const base = process.env.NERAM_DIST ? '../dist' : '../src'
 const { neram }: typeof import('../src/index.ts') = await import(`${base}/index${process.env.NERAM_DIST ? '.js' : '.ts'}`)
-const { rrule }: typeof import('../src/recur/index.ts') = await import(`${base}/recur/index${process.env.NERAM_DIST ? '.js' : '.ts'}`)
 
 describe('degraded Intl: same answers as a full runtime', () => {
   const d = neram.utc('2026-12-04T14:30')
@@ -70,11 +69,8 @@ describe('degraded Intl: same answers as a full runtime', () => {
     assert.equal(d.add(1, 'day').hour(15).minute(0).calendar(d), 'Tomorrow at 3:00 PM')
   })
 
-  test('stored formats and recurrence are unaffected', () => {
+  test('stored formats are unaffected', () => {
     assert.equal(neram('2026-12-04T09:00Z').tz('Asia/Kolkata').toZonedISOString(), '2026-12-04T14:30:00+05:30[Asia/Kolkata]')
-    const r = rrule({ freq: 'monthly', byDay: ['MO', 'TU', 'WE', 'TH', 'FR'], bySetPos: -1, dtstart: '2026-12-01 18:00', tz: 'Asia/Kolkata', count: 3 })
-    assert.deepEqual(r.all({ as: 'iso' }), ['2026-12-31T12:30:00.000Z', '2027-01-29T12:30:00.000Z', '2027-02-26T12:30:00.000Z'])
-    assert.equal(r.toText(), 'every month on the last weekday at 6:00 PM, 3 times')
     assert.deepEqual(neram.zones(), [])
   })
 })

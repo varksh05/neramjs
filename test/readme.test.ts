@@ -18,6 +18,8 @@ const readme = readFileSync(join(root, 'README.md'), 'utf8').replace(/\r\n/g, '\
 const blocks: { code: string; line: number }[] = []
 const fence = /```js\n([\s\S]*?)```/g
 for (const m of readme.matchAll(fence)) {
+  // Examples for @neramjs/recur and @neramjs/slots run in those packages' own tests.
+  if (/from '@neramjs\//.test(m[1])) continue
   blocks.push({ code: m[1], line: readme.slice(0, m.index).split('\n').length + 1 })
 }
 
@@ -53,7 +55,6 @@ function toModule(code: string, startLine: number): string {
   }
   return out
     .join('\n')
-    .replace(/from 'neramjs\/recur'/g, `from '${entry('recur/index')}'`)
     .replace(/from 'neramjs'/g, `from '${entry('index')}'`)
 }
 
@@ -83,6 +84,6 @@ for (const [i, b] of blocks.entries()) {
 
 test('README examples actually assert something', () => {
   // The README is short and links to the docs; the docs examples are checked in the varksh05/neramjs-website repository.
-  assert.ok(blocks.length >= 4, `found ${blocks.length} blocks`)
-  assert.ok(checks >= 8, `only ${checks} checks ran`)
+  assert.ok(blocks.length >= 3, `found ${blocks.length} blocks`)
+  assert.ok(checks >= 6, `only ${checks} checks ran`)
 })

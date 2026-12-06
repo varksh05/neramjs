@@ -1,5 +1,5 @@
-import { duration, type Duration, type DurationInput } from '../duration.ts'
-import { Neram, neram, type NeramInput } from '../neram.ts'
+import { duration, type Duration, type DurationInput } from './duration.ts'
+import { Neram, neram, type NeramInput } from './neram.ts'
 
 /** A database-friendly occurrence: store `utc` (or `epoch`) for querying, `local` + `tz` for display. */
 export interface OccurrenceRecord {

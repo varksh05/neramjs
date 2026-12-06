@@ -7,7 +7,7 @@
   </a>
 </p>
 
-<p align="center">Dates, time zones and recurring events for JavaScript. <b>One import.</b></p>
+<p align="center">Dates and time zones for JavaScript. <b>Recurring events and booking slots when you need them.</b></p>
 
 <p align="center">
   <a href="https://github.com/varksh05/neramjs"><picture><source media="(prefers-color-scheme: dark)" srcset="https://badgely.dev/github/star/varksh05/neramjs?animate&theme=dark"><img src="https://badgely.dev/github/star/varksh05/neramjs?animate&theme=light" alt="Star neramjs on GitHub"></picture></a>
@@ -43,9 +43,9 @@ neram('2026-12-04T09:00:00Z').tz('Asia/Kolkata').format('dddd, D MMM YYYY h:mm A
 - 🕒 **Familiar, chainable API**, immutable values
 - 🌍 **Real time zones**: every IANA zone, daylight saving handled the way Temporal does it
 - 🌐 **Every language** the runtime knows, with no locale files to import
-- 🔁 **Recurring events and cron**: RFC 5545 repeat rules (as in Google Calendar) and cron, in any zone
+- 🔁 **Recurring events, cron and booking slots** in optional packages: `@neramjs/recur`, `@neramjs/cron` and `@neramjs/slots`
 - 🤝 **Same answer on server and browser**, so what you store never depends on the runtime
-- 📦 **Zero dependencies**, about 13 KB gzipped; ESM, CommonJS and a script tag, with TypeScript types
+- 📦 **Zero dependencies**, about 14 KB gzipped; ESM, CommonJS and a script tag, with TypeScript types
 
 ---
 
@@ -104,20 +104,51 @@ neram.tz('2026-12-04 18:30', 'Asia/Kolkata').toISOString()                      
 
 📚 [Time zones](https://neramjs-website.vercel.app/docs/time-zones/)
 
-### Recurring events and cron
+### Recurring events: `@neramjs/recur`
+
+RFC 5545 repeat rules, as in Google Calendar and iCalendar files. A separate package, so apps that don't need it
+don't install it.
+
+```bash
+npm i neramjs @neramjs/recur
+```
 
 ```js
-import { rrule, cron } from 'neramjs/recur'
+import { rrule } from '@neramjs/recur'
 
 const standup = rrule({ freq: 'weekly', byDay: ['MO', 'WE', 'FR'], dtstart: '2026-12-07 09:00', tz: 'Asia/Kolkata' })
 standup.take(2, { from: '2026-12-01', as: 'local' }) // → ['2026-12-07T09:00:00', '2026-12-09T09:00:00']
+```
+
+📚 [Recurring events](https://neramjs-website.vercel.app/docs/recurrence/) ·
+[Storing rules in a database](https://neramjs-website.vercel.app/docs/storing-rules/)
+
+### Cron: `@neramjs/cron`
+
+Cron schedules in any zone, with the right runs across daylight saving.
+
+```bash
+npm i neramjs @neramjs/cron
+```
+
+```js
+import { cron } from '@neramjs/cron'
 
 cron('0 9 * * MON-FRI', { tz: 'Asia/Kolkata' }).after('2026-12-04 10:00', { as: 'iso' }) // → '2026-12-07T03:30:00.000Z'
 ```
 
-📚 [Recurring events](https://neramjs-website.vercel.app/docs/recurrence/) ·
-[Cron](https://neramjs-website.vercel.app/docs/cron/) ·
-[Storing rules in a database](https://neramjs-website.vercel.app/docs/storing-rules/)
+📚 [Cron](https://neramjs-website.vercel.app/docs/cron/)
+
+### Booking slots: `@neramjs/slots`
+
+Turn opening hours into bookable slots, check a time in under a microsecond, and keep the browser and the server in
+step with one config.
+
+```bash
+npm i neramjs @neramjs/slots
+```
+
+📚 [Booking slots](https://neramjs-website.vercel.app/docs/slots/)
 
 ### More
 

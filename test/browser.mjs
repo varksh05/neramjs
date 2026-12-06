@@ -1,6 +1,7 @@
 /**
  * Runs neramjs in real browser engines (Chromium, Firefox and WebKit, which is Safari's engine) and checks that
- * every answer matches Node's. Uses the browser build (dist/neram.recur.global.js), so run `npm run build` first.
+ * every answer matches Node's. Uses the script builds, loaded in order as a page would: dist/neram.global.js, then
+ * @neramjs/recur's and @neramjs/cron's. Run `npm run build` here and in packages/recur and packages/cron first.
  *
  *   npm run test:browsers                  all three engines
  *   BROWSERS=webkit npm run test:browsers  one engine
@@ -12,7 +13,9 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { chromium, firefox, webkit } from 'playwright'
 
-const bundle = readFileSync(fileURLToPath(new URL('../dist/neram.recur.global.js', import.meta.url)), 'utf8')
+const bundle = ['../dist/neram.global.js', '../packages/recur/dist/recur.global.js', '../packages/cron/dist/cron.global.js']
+  .map((f) => readFileSync(fileURLToPath(new URL(f, import.meta.url)), 'utf8'))
+  .join('\n;\n')
 
 /** Runs in Node and in each browser, with `neram` from the browser build. Returns [name, answer] pairs. */
 function checks(neram) {
