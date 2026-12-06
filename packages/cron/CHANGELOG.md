@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 — 2026-12-06
+
+- Add a `funding` link to GitHub Sponsors, shown on npm and by `npm fund`. No code changes.
+
 ## 0.3.0 — 2026-12-06
 
 - First release as its own package. cron and Cron moved here from `neramjs/recur`, with the same API and the same

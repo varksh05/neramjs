@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 — 2026-12-06
+
+- Add a `funding` link to GitHub Sponsors, shown on npm and by `npm fund`. No code changes.
+
 ## 0.1.0 — 2026-12-06
 
 First release.

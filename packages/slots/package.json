@@ -1,6 +1,6 @@
 {
   "name": "@neramjs/slots",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Booking slots from opening hours: list free slots, check a time in microseconds, and keep frontend and backend in step with one JSON config. Time zones and daylight saving handled by neramjs.",
   "keywords": [
     "booking",

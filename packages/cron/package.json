@@ -1,6 +1,6 @@
 {
   "name": "@neramjs/cron",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Cron schedules in any time zone, built on neramjs: the next runs, runs between two dates, and the right times across daylight saving.",
   "keywords": [
     "cron",

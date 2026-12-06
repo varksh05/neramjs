@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 — 2026-12-06
+
+- Add a `funding` link to GitHub Sponsors, shown on npm and by `npm fund`. No code changes.
+
 ## 0.3.0 — 2026-12-06
 
 Repeat rules and cron move out of neramjs into their own packages, so apps that only need dates install less.
