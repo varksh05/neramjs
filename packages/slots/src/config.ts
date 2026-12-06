@@ -17,6 +17,26 @@ export interface Window {
   readonly duration: number
   readonly step: number
   readonly label: string | null
+  /** Bookings a slot holds. With `types`, the sum of the types' counts. */
+  readonly capacity: number
+  /** Places per ticket type, or null for one count. */
+  readonly types: Readonly<Record<string, number>> | null
+  /** A session's id, for slots from `sessions`. */
+  readonly session?: string | null
+  /** When booking opens, as given in the config (read in tz by the engine). Undefined: always on sale. */
+  readonly salesOpen?: unknown
+}
+
+/** A session from the config, before its start is read in the config's zone. */
+export interface SessionSpec {
+  start: unknown
+  duration: number
+  label: string | null
+  id: string | null
+  capacity: number
+  types: Readonly<Record<string, number>> | null
+  salesOpen?: unknown
+  path: string
 }
 export const NO_WINDOWS: readonly Window[] = Object.freeze([])
 
@@ -24,6 +44,8 @@ export interface Defaults {
   duration?: unknown
   gap?: unknown
   step?: unknown
+  capacity?: unknown
+  salesOpen?: unknown
 }
 
 export interface Schedule {
@@ -38,6 +60,8 @@ export interface PeriodRun {
   from: number
   until: number
   label: string | null
+  /** Where the period is in the config, such as `periods[1]`. */
+  path: string
   schedule: Schedule
 }
 
@@ -49,13 +73,26 @@ export interface Compiled {
   runs: PeriodRun[]
   special: Map<number, readonly Window[]>
   blocked: [unknown, unknown][]
+  sessions: SessionSpec[]
+  /** Every salesOpen given, with its path, for the engine to read in tz. */
+  sales: [unknown, string][]
 }
+
+/** salesOpen values met while compiling, with their paths. compile() is synchronous, so one list will do. */
+let sales: [unknown, string][] = []
 
 /** The problems found so far. Parsers record a problem and return undefined, so reading carries on. */
 export class Issues {
   list: SlotConfigIssue[] = []
+  private readonly seen = new Set<string>()
   add(path: string, message: string): undefined {
-    this.list.push({ path: path || '(config)', message })
+    const p = path || '(config)'
+    // One window under 'daily' is read once per weekday: report each problem once.
+    const key = `${p}\n${message}`
+    if (!this.seen.has(key)) {
+      this.seen.add(key)
+      this.list.push({ path: p, message })
+    }
     return undefined
   }
 }
@@ -84,10 +121,11 @@ function unknownKeys(value: Record<string, unknown>, allowed: readonly string[],
   }
 }
 
-const TOP_KEYS = ['tz', 'duration', 'gap', 'step', 'hours', 'breaks', 'holidays', 'dates', 'periods', 'blocked', 'minNotice', 'maxAdvance'] as const
-const WINDOW_KEYS = ['time', 'from', 'to', 'duration', 'gap', 'step', 'label', 'breaks'] as const
-const PERIOD_KEYS = ['from', 'until', 'label', 'hours', 'breaks', 'duration', 'gap', 'step'] as const
+const TOP_KEYS = ['tz', 'duration', 'gap', 'step', 'capacity', 'salesOpen', 'sessions', 'hours', 'breaks', 'holidays', 'dates', 'periods', 'blocked', 'minNotice', 'maxAdvance'] as const
+const WINDOW_KEYS = ['time', 'from', 'to', 'duration', 'gap', 'step', 'capacity', 'salesOpen', 'label', 'breaks'] as const
+const PERIOD_KEYS = ['from', 'until', 'label', 'hours', 'breaks', 'duration', 'gap', 'step', 'capacity', 'salesOpen'] as const
 const RANGE_KEYS = ['start', 'end'] as const
+const SESSION_KEYS = ['id', 'start', 'duration', 'label', 'capacity', 'salesOpen'] as const
 
 // ---------------------------------------------------------------------------
 // Small values
@@ -97,19 +135,28 @@ function parseClock(text: string): number | undefined {
   const m = /^(\d{1,2}):(\d{2})$/.exec(text.trim())
   if (!m) return undefined
   const h = +m[1], mi = +m[2]
-  if (h > 24 || mi > 59 || (h === 24 && mi !== 0)) return undefined
+  // Past 24:00 is the next morning, as in transit timetables: "26:00" is 02:00 the next day.
+  if (h > 48 || mi > 59 || (h === 48 && mi !== 0)) return undefined
   return h * 60 + mi
 }
 
-/** "09:00-13:00" -> [540, 780] */
+/**
+ * "09:00-13:00" -> [540, 780]. A range that ends before it starts ends the next day: "22:00-06:00" -> [1320, 1800],
+ * so a window and its slots belong to the day it opens.
+ */
 export function parseRange(value: unknown, path: string, issues: Issues): [number, number] | undefined {
   const parts = typeof value === 'string' ? value.split('-') : []
   const start = parts.length === 2 ? parseClock(parts[0]) : undefined
-  const end = parts.length === 2 ? parseClock(parts[1]) : undefined
+  let end = parts.length === 2 ? parseClock(parts[1]) : undefined
   if (start === undefined || end === undefined) return issues.add(path, `must be a time range like "09:00-13:00", got ${show(value)}`)
-  if (end <= start) return issues.add(path, `${show(value)} must end after it starts (windows can't cross midnight yet)`)
+  if (end === start) return issues.add(path, `${show(value)} starts and ends at the same time: for the whole day, write "00:00-24:00"`)
+  if (end < start && end < 1440) end += 1440
+  if (start >= 2880 || end < start || end - start > 1440) return issues.add(path, `${show(value)} is longer than 24 hours`)
   return [start, end]
 }
+
+/** A break as minutes of the day it applies to, and the same break after midnight, for windows that cross it. */
+const bothSides = ([s, e]: [number, number]): [number, number][] => [[s, e], [s + 1440, e + 1440]]
 
 /** "mon-fri", "sat,sun", "daily", "thu" -> weekday numbers (0 = Sunday) */
 function parseDayKey(key: string, path: string, issues: Issues): number[] {
@@ -139,7 +186,7 @@ export function parseDate(value: unknown, path: string, issues: Issues): number 
 }
 
 /** Whole minutes from a number, an ISO duration ('PT2H'), a duration object ({ hours: 2 }) or a Duration. */
-function parseMinutes(value: unknown, path: string, issues: Issues, min = 0): number | undefined {
+export function parseMinutes(value: unknown, path: string, issues: Issues, min = 0): number | undefined {
   let n = NaN
   if (typeof value === 'number') n = value
   else if (value !== null && (typeof value === 'string' || typeof value === 'object')) {
@@ -155,17 +202,37 @@ function parseMinutes(value: unknown, path: string, issues: Issues, min = 0): nu
   return n
 }
 
+/** How many bookings a slot holds: a whole number from 1, or places per ticket type ({ standing: 200, vip: 20 }). */
+export interface ParsedCapacity {
+  capacity: number
+  types: Readonly<Record<string, number>> | null
+}
+const whole = (n: unknown, min: number): n is number => Number.isInteger(n) && (n as number) >= min
+
+export function parseCapacity(value: unknown = 1, path: string, issues: Issues): ParsedCapacity | undefined {
+  if (whole(value, 1)) return { capacity: value, types: null }
+  if (!isObject(value)) return issues.add(path, `must be a whole number from 1, or places per type like { standard: 150, vip: 20 }; got ${show(value)}`)
+  let total = 0
+  for (const [type, n] of Object.entries(value)) {
+    if (!whole(n, 0)) return issues.add(join(path, type), `must be a whole number from 0, got ${show(n)}`)
+    total += n
+  }
+  if (!total) return issues.add(path, 'needs at least one type with places, such as { standard: 150 }')
+  return { capacity: total, types: Object.freeze({ ...value }) as Record<string, number> }
+}
+
 // ---------------------------------------------------------------------------
 // Windows and schedules
 // ---------------------------------------------------------------------------
 
-interface WindowSpecParsed {
+interface WindowSpecParsed extends ParsedCapacity {
   start: number
   end: number
   duration: number
   step: number
   label: string | null
   breaks: [number, number][]
+  salesOpen?: unknown
   path: string
 }
 
@@ -180,8 +247,9 @@ function parseWindow(item: unknown, defaults: Defaults, path: string, issues: Is
 
   // A window that sets its own duration or gap gets its own grid.
   const own = spec.duration !== undefined || spec.gap !== undefined
-  const durationValue = spec.duration ?? defaults.duration
-  if (durationValue === undefined) return issues.add(join(path, 'duration'), 'is required: set it on the window, or as duration at the top of the config')
+  // Without a duration, slots are one step long: a config can set only the grid and give each query its own length.
+  const durationValue = spec.duration ?? defaults.duration ?? spec.step ?? defaults.step
+  if (durationValue === undefined) return issues.add(join(path, 'duration'), 'is required: set it (or step) on the window, or as duration at the top of the config')
   // A value inherited from the defaults was already checked where it's set, so only the window's own are reported here.
   const quiet = new Issues()
   const duration = parseMinutes(durationValue, join(path, 'duration'), spec.duration !== undefined ? issues : quiet, 1)
@@ -190,7 +258,8 @@ function parseWindow(item: unknown, defaults: Defaults, path: string, issues: Is
   const stepValue = spec.step ?? (own || defaults.step === undefined ? duration + gap : defaults.step)
   const step = parseMinutes(stepValue, join(path, 'step'), spec.step !== undefined ? issues : quiet, 1)
   if (step === undefined) return undefined
-  if (step < duration && (own || spec.step !== undefined)) issues.add(spec.step !== undefined ? join(path, 'step') : path, `step (${step} min) is shorter than duration (${duration} min), so slots would overlap`)
+  const cap = parseCapacity(spec.capacity ?? defaults.capacity, join(path, 'capacity'), spec.capacity !== undefined ? issues : quiet)
+  if (cap === undefined) return undefined
 
   if (spec.label !== undefined && typeof spec.label !== 'string') issues.add(join(path, 'label'), `must be a string, got ${show(spec.label)}`)
   const breaks: [number, number][] = []
@@ -199,24 +268,27 @@ function parseWindow(item: unknown, defaults: Defaults, path: string, issues: Is
     else spec.breaks.forEach((b, i) => { const r = parseRange(b, join(join(path, 'breaks'), i), issues); if (r) breaks.push(r) })
   }
   if (!range) return undefined
-  return { start: range[0], end: range[1], duration, step, label: typeof spec.label === 'string' ? spec.label : null, breaks, path }
+  if (spec.salesOpen !== undefined) sales.push([spec.salesOpen, join(path, 'salesOpen')])
+  return {
+    start: range[0], end: range[1], duration, step, label: typeof spec.label === 'string' ? spec.label : null, breaks, path, capacity: cap.capacity, types: cap.types,
+    salesOpen: spec.salesOpen ?? defaults.salesOpen,
+  }
 }
 
 /**
  * Cut breaks out of windows: 09:00-18:00 with a 13:00-14:00 break becomes 09:00-13:00 and 14:00-18:00.
- * A piece too short for one slot is dropped: it could never be booked.
+ * A piece shorter than the window's slots is kept: a query with a shorter `duration` can still use it.
  */
 function cutBreaks(specs: WindowSpecParsed[], dayBreaks: [number, number][], fits: Set<string>): Window[] {
   const out: Window[] = []
   for (const w of specs) {
     let pieces: [number, number][] = [[w.start, w.end]]
-    for (const [bs, be] of [...dayBreaks, ...w.breaks]) {
+    for (const [bs, be] of [...dayBreaks, ...w.breaks].flatMap(bothSides)) {
       pieces = pieces.flatMap(([s, e]): [number, number][] => (be <= s || bs >= e ? [[s, e]] : [...(bs > s ? [[s, bs] as [number, number]] : []), ...(be < e ? [[be, e] as [number, number]] : [])]))
     }
     for (const [s, e] of pieces) {
-      if (e - s < w.duration) continue
-      fits.add(w.path)
-      out.push(Object.freeze({ start: s, end: e, duration: w.duration, step: w.step, label: w.label }))
+      if (e - s >= w.duration) fits.add(w.path)
+      out.push(Object.freeze({ start: s, end: e, duration: w.duration, step: w.step, label: w.label, capacity: w.capacity, types: w.types, ...(w.salesOpen !== undefined ? { salesOpen: w.salesOpen } : {}) }))
     }
   }
   return out
@@ -278,7 +350,7 @@ function buildSchedule(hours: unknown, breaks: unknown, defaults: Defaults, path
   for (const p of tried) if (!fits.has(p)) issues.add(p, 'never offers a slot: the slot is longer than the window, or than every part of it between breaks')
   if (checkBreaks) {
     for (const b of breakRanges) {
-      const used = b.days.some((d) => raw[d].some(([s, e]) => b.range[0] < e && b.range[1] > s))
+      const used = b.days.some((d) => raw[d].some(([s, e]) => bothSides(b.range).some(([bs, be]) => bs < e && be > s)))
       if (!used) issues.add(b.path, 'falls outside the opening hours on every day it covers, so it has no effect')
     }
   }
@@ -287,10 +359,10 @@ function buildSchedule(hours: unknown, breaks: unknown, defaults: Defaults, path
 
 /** Slot defaults at the top of the config or a period. */
 function checkDefaults(d: Defaults, path: string, issues: Issues) {
-  const duration = d.duration === undefined ? undefined : parseMinutes(d.duration, join(path, 'duration'), issues, 1)
+  if (d.duration !== undefined) parseMinutes(d.duration, join(path, 'duration'), issues, 1)
   if (d.gap !== undefined) parseMinutes(d.gap, join(path, 'gap'), issues)
-  const step = d.step === undefined ? undefined : parseMinutes(d.step, join(path, 'step'), issues, 1)
-  if (duration !== undefined && step !== undefined && step < duration) issues.add(join(path, 'step'), `(${step} min) is shorter than duration (${duration} min), so slots would overlap`)
+  if (d.step !== undefined) parseMinutes(d.step, join(path, 'step'), issues, 1)
+  if (d.capacity !== undefined) parseCapacity(d.capacity, join(path, 'capacity'), issues)
 }
 
 // ---------------------------------------------------------------------------
@@ -312,13 +384,17 @@ export function compile(config: unknown, issues: Issues): Compiled | undefined {
     }
   }
 
-  const defaults: Defaults = { duration: config.duration, gap: config.gap, step: config.step }
+  sales = []
+  if (config.salesOpen !== undefined) sales.push([config.salesOpen, 'salesOpen'])
+  const defaults: Defaults = { duration: config.duration, gap: config.gap, step: config.step, capacity: config.capacity, salesOpen: config.salesOpen }
   checkDefaults(defaults, '', issues)
   const notice = config.minNotice === undefined ? 0 : parseMinutes(config.minNotice, 'minNotice', issues) ?? 0
   const advance = config.maxAdvance == null ? Infinity : parseMinutes(config.maxAdvance, 'maxAdvance', issues) ?? Infinity
   if (advance < notice) issues.add('maxAdvance', `(${advance} min) is shorter than minNotice (${notice} min), so nothing could ever be booked`)
 
-  const base = buildSchedule(config.hours, config.breaks, defaults, '', issues, true)
+  // With sessions, weekly hours are optional: a cinema or a seminar may have only sessions.
+  const hours = config.hours === undefined && Array.isArray(config.sessions) ? {} : config.hours
+  const base = buildSchedule(hours, config.breaks, defaults, '', issues, true)
 
   // Periods: flattened into runs of days that don't overlap. The later-starting period wins (then the later-listed one).
   const periods: { from: number; until: number; index: number; label: string | null; schedule: Schedule; path: string }[] = []
@@ -334,8 +410,11 @@ export function compile(config: unknown, issues: Issues): Compiled | undefined {
       if (p.label !== undefined && typeof p.label !== 'string') issues.add(join(path, 'label'), `must be a string, got ${show(p.label)}`)
       // A period that sets its own duration, gap or step gets its own grid, as a window does.
       const own = p.duration !== undefined || p.gap !== undefined || p.step !== undefined
-      const periodDefaults: Defaults = own ? { duration: p.duration ?? defaults.duration, gap: p.gap, step: p.step } : defaults
+      const capacity = p.capacity ?? defaults.capacity, salesOpen = p.salesOpen ?? defaults.salesOpen
+      if (p.salesOpen !== undefined) sales.push([p.salesOpen, join(path, 'salesOpen')])
+      const periodDefaults: Defaults = own ? { duration: p.duration ?? defaults.duration, gap: p.gap, step: p.step, capacity, salesOpen } : { ...defaults, capacity, salesOpen }
       if (own) checkDefaults({ duration: p.duration, gap: p.gap, step: p.step }, path, issues)
+      if (p.capacity !== undefined) parseCapacity(p.capacity, join(path, 'capacity'), issues)
       // Without its own breaks a period keeps the config's; `breaks: {}` removes them.
       const ownBreaks = p.breaks !== undefined
       const schedule = buildSchedule(p.hours, ownBreaks ? p.breaks : config.breaks, periodDefaults, path, issues, ownBreaks)
@@ -357,7 +436,7 @@ export function compile(config: unknown, issues: Issues): Compiled | undefined {
     if (!winner) continue
     const last = runs[runs.length - 1]
     if (last && last.period === winner && last.until === from) last.until = until
-    else runs.push({ from, until, label: winner.label, schedule: winner.schedule, period: winner })
+    else runs.push({ from, until, label: winner.label, schedule: winner.schedule, path: winner.path, period: winner })
   }
   // A period can only lose its first day to one starting the same day, which is reported above, so none is hidden silently.
   const scheduleOn = (day: number) => runs.find((r) => r.from <= day && day < r.until)?.schedule ?? base
@@ -397,13 +476,47 @@ export function compile(config: unknown, issues: Issues): Compiled | undefined {
     })
   }
 
+  // Sessions: one slot each, at a set time. Their start is read in tz by the engine, as blocked ranges are.
+  const sessions: SessionSpec[] = []
+  if (config.sessions !== undefined && !Array.isArray(config.sessions)) issues.add('sessions', 'must be a list like [{ start: "2027-04-09T19:15", duration: 165 }]')
+  else {
+    const ids = new Map<string, string>()
+    ;((config.sessions ?? []) as unknown[]).forEach((x: unknown, i: number) => {
+      const path = join('sessions', i)
+      if (!isObject(x)) return issues.add(path, `must be { start, duration, label?, id?, capacity? }, got ${show(x)}`)
+      unknownKeys(x, SESSION_KEYS, path, issues)
+      if (x.start === undefined) issues.add(join(path, 'start'), 'is required, such as "2027-04-09T19:15"')
+      const own = x.duration !== undefined
+      const value = x.duration ?? config.duration ?? config.step
+      const duration = value === undefined
+        ? issues.add(join(path, 'duration'), 'is required: set it on the session, or as duration at the top of the config')
+        : parseMinutes(value, join(path, 'duration'), own ? issues : new Issues(), 1)
+      if (x.label !== undefined && typeof x.label !== 'string') issues.add(join(path, 'label'), `must be a string, got ${show(x.label)}`)
+      let id: string | null = null
+      if (x.id !== undefined) {
+        if (typeof x.id !== 'string' || !x.id) issues.add(join(path, 'id'), `must be a non-empty string, got ${show(x.id)}`)
+        else if (ids.has(x.id)) issues.add(join(path, 'id'), `"${x.id}" is also the id of ${ids.get(x.id)}`)
+        else { id = x.id; ids.set(id, path) }
+      }
+      const cap = parseCapacity(x.capacity ?? config.capacity, join(path, 'capacity'), x.capacity !== undefined ? issues : new Issues())
+      if (x.salesOpen !== undefined) sales.push([x.salesOpen, join(path, 'salesOpen')])
+      if (x.start === undefined || duration === undefined || !cap) return
+      sessions.push({
+        start: x.start, duration, label: typeof x.label === 'string' ? x.label : null, id, capacity: cap.capacity, types: cap.types,
+        salesOpen: x.salesOpen ?? config.salesOpen, path,
+      })
+    })
+  }
+
   return {
     tz,
     noticeMinutes: notice,
     advanceMinutes: advance,
     base,
-    runs: runs.map(({ from, until, label, schedule }) => ({ from, until, label, schedule })),
+    runs: runs.map(({ from, until, label, schedule, path }) => ({ from, until, label, schedule, path })),
     special,
     blocked,
+    sessions,
+    sales,
   }
 }

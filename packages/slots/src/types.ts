@@ -42,7 +42,10 @@ export type DayKey = Weekday | `${Weekday}-${Weekday}` | 'daily' | `${string},${
 /** A wall-clock time, `'HH:mm'`, from `'00:00'` to `'24:00'`. */
 export type Clock = `${number}:${number}`
 
-/** A time range on one day, `'HH:mm-HH:mm'`. It must end after it starts: windows can't cross midnight yet. */
+/**
+ * A time range, `'HH:mm-HH:mm'`. One that ends before it starts ends the next day (`'22:00-06:00'`), and belongs to the
+ * day it opens. `'24:00'` is the end of the day.
+ */
 export type ClockRange = `${number}:${number}-${number}:${number}`
 
 /** A calendar date, `'YYYY-MM-DD'`. */
@@ -60,6 +63,12 @@ export type Length = DurationInput
  */
 export type TimeInput = string | number | Date | Neram
 
+/**
+ * How many bookings a slot holds: a whole number from 1 (the default is 1), or places per ticket type, such as
+ * `{ standard: 150, recliner: 24 }`. Bookings take places with `seats` (default 1) and, for types, `type`.
+ */
+export type Capacity = number | { [type: string]: number }
+
 /** An opening window with its own settings. */
 export interface WindowObject {
   /** `'09:00-13:00'`. Or give `from` and `to`. */
@@ -72,6 +81,10 @@ export interface WindowObject {
   gap?: Length
   /** Time between slot starts. Overrides `duration + gap`. */
   step?: Length
+  /** How many bookings each slot from this window holds. Defaults to the config's (or period's) `capacity`. */
+  capacity?: Capacity
+  /** When booking opens for this window's slots. Defaults to the config's (or period's) `salesOpen`. */
+  salesOpen?: TimeInput
   /** Returned with each slot from this window, such as `'Morning'`. */
   label?: string
   /** Breaks for this window only. */
@@ -91,12 +104,19 @@ export type Breaks = { [key in DayKey]?: ClockRange[] }
 export interface ScheduleSpec {
   hours: Hours
   breaks?: Breaks
-  /** Default slot length for windows that don't set their own. */
+  /** Default slot length for windows that don't set their own. Left out, slots are one `step` long. */
   duration?: Length
   /** Default gap between slots. */
   gap?: Length
   /** Default distance between slot starts. Overrides `duration + gap`. */
   step?: Length
+  /** How many bookings each slot holds: 1 by default. A number, or places per ticket type. */
+  capacity?: Capacity
+  /**
+   * When booking opens, in the config's zone: `'2027-03-01T10:00'`. Before it, `check()` gives `'not-on-sale'` and
+   * slots are left out. Sales close with `minNotice`.
+   */
+  salesOpen?: TimeInput
 }
 
 /** Other hours for a stretch of dates. With `until` it's temporary; without, it lasts from `from` onwards. */
@@ -111,10 +131,50 @@ export interface Period extends ScheduleSpec {
   breaks?: Breaks
 }
 
-/** A range of time, such as a booking or a blocked hour. `[start, end]` works too. */
-export type TimeRange = { start: TimeInput; end: TimeInput } | readonly [TimeInput, TimeInput]
+/**
+ * A range of time, such as a booking or a blocked hour. `[start, end]` works too. A booking can also say how many
+ * places it takes (`seats`, 1 by default) and its ticket type (`type`), for slots that hold more than one booking.
+ */
+export type TimeRange =
+  | { start: TimeInput; end: TimeInput; seats?: number; type?: string }
+  /** A booking in one session, by its id: it counts in that session only, whatever its times. */
+  | { session: string; start?: TimeInput; end?: TimeInput; seats?: number; type?: string }
+  | readonly [TimeInput, TimeInput]
 
-export interface SlotConfig extends ScheduleSpec {
+/** One show, class or event at a set time: one slot. */
+export interface SessionSpec {
+  /** When it starts, in the config's zone: `'2027-04-09T19:15'`. */
+  start: TimeInput
+  /** How long it is. Defaults to the config's `duration`. */
+  duration?: Length
+  label?: string
+  /** Comes back on the slot as `session`, so bookings can name the session they're for. */
+  id?: string
+  /** Places in the session. Defaults to the config's `capacity`. */
+  capacity?: Capacity
+  /** When booking opens for this session. Defaults to the config's `salesOpen`. */
+  salesOpen?: TimeInput
+}
+
+export interface SessionJSON {
+  /** Local time with its offset, such as `'2027-04-09T19:15+05:30'`. */
+  start: string
+  duration: number
+  label?: string
+  id?: string
+  capacity?: Capacity
+  /** Local time with its offset. */
+  salesOpen?: string
+}
+
+/** A config: weekly `hours`, `sessions`, or both. */
+export type SlotConfig = SlotConfigBase & (
+  | { hours: Hours; sessions?: SessionSpec[] }
+  /** Shows, classes or events at set times: one slot each, next to (or instead of) weekly hours. */
+  | { hours?: Hours; sessions: SessionSpec[] }
+)
+
+export interface SlotConfigBase extends Omit<ScheduleSpec, 'hours'> {
   /** The zone the opening hours are in, such as `'Asia/Kolkata'`. Required: always name the zone. */
   tz: string
   /** Dates that are closed all day. A holiday wins over `dates` and `periods`. */
@@ -137,6 +197,10 @@ export interface WindowJSON {
   duration: number
   step: number
   label?: string
+  /** Left out when it's 1. */
+  capacity?: Capacity
+  /** Local time with its offset. Left out when not set. */
+  salesOpen?: string
 }
 
 /** Every weekday spelled out. */
@@ -152,6 +216,8 @@ export interface SlotConfigJSON {
   maxAdvance: number | null
   hours: WeekJSON
   periods?: { from: string; until: string | null; label?: string; hours: WeekJSON }[]
+  /** Left out when there are none, so configs without sessions keep their version. */
+  sessions?: SessionJSON[]
   dates: Record<string, WindowJSON[]>
   blocked: { start: string; end: string }[]
 }
@@ -170,9 +236,11 @@ export type Reason =
   | 'too-soon'
   /** Later than `now + maxAdvance`. */
   | 'too-far'
+  /** Booking hasn't opened yet: `now` is before the slot's `salesOpen`. */
+  | 'not-on-sale'
   /** Overlaps a `blocked` range. */
   | 'blocked'
-  /** Overlaps a booking. */
+  /** Overlaps a booking, or (with `capacity`) not enough places are left. */
   | 'booked'
 
 /** Reasons only `verify()` gives. */
@@ -184,15 +252,30 @@ export type VerifyReason =
   | 'mismatch'
 
 export type CheckResult<R extends string = Reason> =
-  | { ok: true; reason: null; start: number; end: number; duration: number; label: string | null }
+  | {
+    ok: true; reason: null; start: number; end: number; duration: number; label: string | null
+    /** Only when the config uses `capacity`: the slot's capacity, and the places left before this booking. */
+    capacity?: Capacity
+    remaining?: Capacity
+    /** For a session with an `id`: which one. */
+    session?: string
+  }
   | { ok: false; reason: R; start: null; end: null; duration: null; label: null }
 
 export interface Slot<T> {
   start: T
   end: T
   label: string | null
-  /** Only with `includeTaken`: the slot overlaps a booking. */
+  /** Only with `includeTaken`: the slot overlaps a booking, or (with `capacity`) has too few places left. */
   taken?: true
+  /** Only with `includeTaken`: booking for the slot hasn't opened yet (see `salesOpen`). */
+  notOnSale?: true
+  /** Only when the config uses `capacity`: how many bookings the slot holds, as a number or per type. */
+  capacity?: Capacity
+  /** Only when the config uses `capacity`: places left, as a number or per type. */
+  remaining?: Capacity
+  /** For a session with an `id`: which one. */
+  session?: string
 }
 
 /** Bookings and busy times, sorted and merged once by `engine.prepare()`. */
@@ -206,17 +289,48 @@ export type Bookings = readonly TimeRange[] | PreparedBookings
 export interface QueryOptions {
   /** The current time. Defaults to `Date.now()`. */
   now?: TimeInput
-  /** Bookings and busy times. Slots that overlap them are taken. */
+  /** Bookings and busy times. Slots that overlap them are taken, or with `capacity`, lose places. */
   bookings?: Bookings | null
+  /** Places this booking needs. 1 by default. */
+  seats?: number
+  /** For check() and verify(): the id of the session meant, when several start at the same time. */
+  session?: string
+  /** The ticket type, for slots with places per type. Left out, any type with room will do. */
+  type?: string
+  /**
+   * How long this booking is: minutes, an ISO duration ('PT90M') or { minutes: 90 }. Overrides the window's
+   * `duration`; start times stay on the window's `step`. A slot never runs past its window or into a break.
+   */
+  duration?: Length
 }
 
 export interface SlotsOptions<A extends As = 'neram'> extends QueryOptions {
-  /** Also return booked slots, marked `taken: true`. */
+  /** Also return booked slots, marked `taken: true`, and slots not on sale yet, marked `notOnSale: true`. */
   includeTaken?: boolean
   /** How to return times, as in @neramjs/recur. Leave it out for neramjs values. */
   as?: A
   /** Return at most this many slots. */
   limit?: number
+}
+
+/** Options for freeTime(). */
+export interface FreeOptions<A extends As = 'neram'> {
+  /** The current time. Defaults to `Date.now()`. */
+  now?: TimeInput
+  /** Bookings and busy times. */
+  bookings?: Bookings | null
+  /** Places needed: time is free while this many are left. 1 by default. */
+  seats?: number
+  /** The ticket type, for slots with places per type. Left out, any type with room will do. */
+  type?: string
+  /** How to return times, as in @neramjs/recur. Leave it out for neramjs values. */
+  as?: A
+}
+
+/** A range of free time from freeTime(). */
+export interface FreeRange<T> {
+  start: T
+  end: T
 }
 
 export interface NextOptions<A extends As = 'neram'> extends QueryOptions {
@@ -234,6 +348,14 @@ export interface VerifyRequest {
   start: TimeInput
   end?: TimeInput
   version?: string
+  /** Places the booking needs. Overrides the options' `seats`. */
+  seats?: number
+  /** The ticket type. Overrides the options' `type`. */
+  type?: string
+  /** How long the booking is. Overrides the options' `duration`. */
+  duration?: Length
+  /** The session meant, by id. Overrides the options' `session`. */
+  session?: string
 }
 
 export interface DayHours {
@@ -241,8 +363,13 @@ export interface DayHours {
   /** The label of the period in force that day, or `null`. */
   period: string | null
   closed: boolean
-  open: { from: string; to: string; duration: number; step: number; label?: string }[]
+  /** Windows that open this day. `nextDay` marks one that ends after midnight, at `to` on the next day. */
+  open: { from: string; to: string; nextDay?: true; duration: number; step: number; label?: string; capacity?: Capacity; salesOpen?: string }[]
   breaks: { from: string; to: string }[]
+  /** Sessions that start this day. Left out when there are none. */
+  sessions?: { from: string; to: string; duration: number; label?: string; id?: string; capacity?: Capacity; salesOpen?: string }[]
+  /** The parts of yesterday's overnight windows that run into this day. Left out when there are none. */
+  carriedOver?: { from: string; to: string; label?: string }[]
 }
 
 /** A problem with a config, and where it is, such as `hours.mon[0].duration`. */

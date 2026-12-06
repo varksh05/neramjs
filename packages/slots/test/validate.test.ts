@@ -24,7 +24,7 @@ test('a good config has no problems, and neither does its normalised form', () =
 })
 
 test('every problem is reported at once, and createSlotEngine throws them all', () => {
-  const config = { tz: 'Mars/Base', duraton: 30, hours: { mon: ['09:00-08:00'], funday: ['09:00-10:00'] }, minNotise: 'PT1H' }
+  const config = { tz: 'Mars/Base', duraton: 30, hours: { mon: ['09:00-09:00'], funday: ['09:00-10:00'] }, minNotise: 'PT1H' }
   // The misspelt duration also leaves the window without one, so that's reported too.
   assert.deepEqual(paths(config), ['duraton', 'minNotise', 'tz', 'hours.mon[0]', 'hours.mon[0].duration', 'hours.funday'])
   let error: InstanceType<typeof SlotConfigError> | undefined
@@ -56,22 +56,25 @@ test('blocked ranges that are not times, or end before they start', () => {
   ])
 })
 
-test('maxAdvance shorter than minNotice, and step shorter than duration', () => {
+test('maxAdvance shorter than minNotice', () => {
   assert.deepEqual(problems({ ...base, minNotice: { days: 2 }, maxAdvance: { days: 1 } }), ['maxAdvance: (1440 min) is shorter than minNotice (2880 min), so nothing could ever be booked'])
-  assert.deepEqual(problems({ ...base, step: 20 }), ['step: (20 min) is shorter than duration (30 min), so slots would overlap'])
-  assert.deepEqual(problems({ ...base, hours: { mon: [{ time: '09:00-10:00', duration: 30, step: 15 }] } }), ['hours.mon[0].step: step (15 min) is shorter than duration (30 min), so slots would overlap'])
-  assert.deepEqual(problems({ ...base, periods: [{ from: '2027-01-01', duration: 40, step: 30, hours: { mon: ['09:00-10:00'] } }] }), ['periods[0].step: (30 min) is shorter than duration (40 min), so slots would overlap'])
+})
+
+test('a step shorter than the duration is fine: slots start every step and overlap', () => {
+  assert.deepEqual(problems({ ...base, step: 20 }), [])
+  assert.deepEqual(problems({ ...base, hours: { mon: [{ time: '09:00-10:00', duration: 30, step: 15 }] } }), [])
+  assert.deepEqual(problems({ ...base, periods: [{ from: '2027-01-01', duration: 40, step: 30, hours: { mon: ['09:00-10:00'] } }] }), [])
 })
 
 test('a window that can never offer a slot', () => {
   assert.deepEqual(problems({ ...base, hours: { mon: ['09:00-09:20'] } }), ['hours.mon[0]: never offers a slot: the slot is longer than the window, or than every part of it between breaks'])
   assert.deepEqual(paths({ ...base, hours: { mon: ['09:00-10:00'] }, breaks: { mon: ['09:20-09:45'] } }), ['hours.mon[0]']) // 20 + 15 minutes either side
   assert.deepEqual(paths({ ...base, dates: { '2026-12-27': ['10:00-10:15'] } }), ['dates.2026-12-27[0]'])
-  // A piece too short for a slot is dropped, so the normalised config never lists one.
+  // A piece too short for the window's slots is kept: a query with a shorter duration can use it.
   const e = createSlotEngine({ ...base, hours: { mon: ['09:00-10:30'] }, breaks: { mon: ['09:50-10:00'] } })
   assert.deepEqual(e.config.hours.mon.map((w: { time: string }) => w.time), ['09:00-09:50', '10:00-10:30'])
   const f = createSlotEngine({ ...base, hours: { mon: ['09:00-10:30'] }, breaks: { mon: ['10:05-10:10'] } })
-  assert.deepEqual(f.config.hours.mon.map((w: { time: string }) => w.time), ['09:00-10:05']) // 10:10-10:30 can't hold 30 minutes
+  assert.deepEqual(f.config.hours.mon.map((w: { time: string }) => w.time), ['09:00-10:05', '10:10-10:30'])
 })
 
 test('a break outside the opening hours on every day it covers', () => {

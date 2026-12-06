@@ -1,8 +1,40 @@
 # Changelog
 
-## 0.1.1 — 2026-12-06
+## 0.2.0 — 2026-12-07
 
-- Add a `funding` link to GitHub Sponsors, shown on npm and by `npm fund`. No code changes.
+- `capacity`: places per slot, at the top of the config, on a window, or in `dates` and `periods`. A number, or places
+  per type such as `{ standard: 150, vip: 20 }`.
+- Bookings take `seats` (default 1) and `type`. `check()`, `slots()`, `count()`, `next()` and `verify()` take `seats`
+  and `type` options.
+- Slots and check results have `capacity` and `remaining` when the config uses capacity. A `type` the slot doesn't
+  have gives the reason `invalid`.
+- `duration` per query, in `slots()`, `count()`, `next()`, `check()` and `verify()`, for services of different
+  lengths on one schedule. Start times stay on the window's `step`; a slot never runs past its window or into a break.
+- `duration` can be left out of a config that sets `step`: slots are then one step long.
+- A `step` shorter than `duration` is allowed (it was a config problem): slots start every step and overlap.
+- A piece of a window between breaks that is too short for the window's slots is now kept, so a shorter `duration`
+  can use it. Configs with such a piece get a new `version`; others keep theirs.
+- Overnight windows: a range that ends before it starts runs into the next day (`'22:00-06:00'`), and belongs to the
+  day it opens, for holidays, `dates`, `periods` and breaks. `hoursOn()` marks such a window `nextDay: true`, and
+  lists the part of yesterday's window that runs into the day as `carriedOver`. A window that runs into the next
+  day's first window is a config problem. The normalised config writes times after midnight past 24 (`'22:00-26:00'`).
+- `sessions`: shows, classes and events at set times, each one slot with its own start, `duration`, `label`, `id` and
+  `capacity`. They can overlap, sit next to weekly `hours` or replace them (`hours` is optional with sessions).
+  Holidays, closed `dates` and `blocked` ranges apply; breaks don't cut them. Bookings can name a session
+  (`{ session: id, seats, type }`); `check()` and `verify()` take a `session` option; slots and check results carry
+  `session`; `hoursOn()` lists the day's `sessions`.
+- `salesOpen`: when booking opens, at the top of the config, on a window, in `periods` or on a session. Before it,
+  `check()` gives the new reason `'not-on-sale'`; `slots()`, `count()` and `next()` leave the slot out, and
+  `includeTaken` lists it with `notOnSale: true`. `hoursOn()` and the normalised config show it with its offset.
+- `freeTime(engine, from, to, options)`: free time as ranges, ignoring the slot grid: opening hours and sessions
+  minus breaks, blocked ranges and bookings, within `minNotice` and `maxAdvance`. With capacity, time is free while
+  `seats` places of `type` are left. A separate export, so apps that don't use it don't carry it.
+- `Reason` gains `'not-on-sale'`, given only to configs that set `salesOpen`. TypeScript code with an exhaustive
+  `switch` over `Reason` needs a case for it.
+- A range that starts and ends at the same time (`'09:00-09:00'`) is a config problem, as a reversed range was.
+- Configs that use none of these keep their `version` and behave as before.
+- A `funding` link to GitHub Sponsors, shown on npm and by `npm fund`. (0.1.1 had only this change and was never
+  published.)
 
 ## 0.1.0 — 2026-12-06
 

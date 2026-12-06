@@ -1,5 +1,5 @@
 // Compile-time checks: `npm run typecheck`. Each @ts-expect-error must be an error, or tsc fails.
-import { createSlotEngine, validateConfig, SlotConfigError, type SlotConfig, type Slot, type CheckResult, type Reason } from '../../src/index.ts'
+import { createSlotEngine, freeTime, validateConfig, SlotConfigError, type SlotConfig, type Slot, type CheckResult, type Reason, type FreeRange } from '../../src/index.ts'
 import type { Neram } from 'neramjs'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
@@ -28,6 +28,11 @@ createSlotEngine(engine.config) // the normalised config is a config too
 createSlotEngine({ hours: {} })
 // @ts-expect-error hours is required
 createSlotEngine({ tz: 'UTC' })
+createSlotEngine({ tz: 'UTC', sessions: [{ start: '2027-04-09T19:15', duration: 120, id: 'a', capacity: { vip: 10 } }] })
+createSlotEngine({ tz: 'UTC', hours: {}, sessions: [] })
+const sessionSlot = createSlotEngine({ tz: 'UTC', sessions: [] }).slots('2027-04-09', '2027-04-10')[0]
+const sessionId: string | undefined = sessionSlot?.session
+void sessionId
 // @ts-expect-error not a day key
 createSlotEngine({ tz: 'UTC', hours: { funday: ['09:00-10:00'] } })
 // @ts-expect-error not a time range
@@ -74,3 +79,29 @@ const checked = validateConfig({})
 if (!checked.ok) checked.issues[0].path satisfies string
 const e = new SlotConfigError([{ path: 'tz', message: 'is required' }])
 e satisfies RangeError
+
+// --- 0.2.0: salesOpen, not-on-sale, freeTime ------------------------------------
+createSlotEngine({
+  tz: 'UTC', salesOpen: '2027-03-01T10:00',
+  hours: { mon: [{ time: '09:00-10:00', salesOpen: new Date() }] },
+  periods: [{ from: '2027-06-01', hours: {}, salesOpen: 1_800_000_000_000 }],
+  sessions: [{ start: '2027-04-09T19:15', duration: 60, salesOpen: '2027-03-01T10:00' }],
+})
+// @ts-expect-error salesOpen is a time
+createSlotEngine({ tz: 'UTC', hours: {}, salesOpen: true })
+expect<Equal<Extract<Reason, 'not-on-sale'>, 'not-on-sale'>>()
+const listed = engine.slots('2026-12-08', '2026-12-09', { includeTaken: true })[0]
+const notOnSale: true | undefined = listed?.notOnSale
+void notOnSale
+
+expect<Equal<ReturnType<typeof freeTime<'iso'>>, FreeRange<string>[]>>()
+const ranges = freeTime(engine, '2026-12-08', '2026-12-09', { as: 'epoch', seats: 2, type: 'vip' })
+expect<Equal<typeof ranges, FreeRange<number>[]>>()
+const freeNeram = freeTime(engine, '2026-12-08', '2026-12-09')
+expect<Equal<typeof freeNeram, FreeRange<Neram>[]>>()
+const asFn = freeTime(engine, '2026-12-08', '2026-12-09', { as: (d) => d.format('HH:mm') })
+expect<Equal<typeof asFn, FreeRange<string>[]>>()
+// @ts-expect-error not an output format
+freeTime(engine, '2026-12-08', '2026-12-09', { as: 'HH:mm' })
+// @ts-expect-error freeTime takes an engine
+freeTime({}, '2026-12-08', '2026-12-09')

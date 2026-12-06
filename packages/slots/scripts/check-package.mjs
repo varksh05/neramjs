@@ -16,7 +16,11 @@ import { gzipSync } from 'node:zlib'
 
 const root = resolve(import.meta.dirname, '..')
 const require = createRequire(join(root, 'package.json'))
-const BUDGET = 8_000 // bytes, min+gzip, without neramjs. About 7.2 kB in 0.1.0, most of the growth over the playground being validation messages
+// Bytes, min+gzip, without neramjs, per export. createSlotEngine: 7.2 kB in 0.1.0; capacity, per-query duration,
+// overnight windows, sessions and salesOpen took it to 10.5 kB in 0.2.0. freeTime is its own export, measured as what
+// it adds on top, so apps that don't use it don't pay for it.
+const BUDGET = 10_500
+const FREE_BUDGET = 1_000
 
 // 1. What gets packed
 const [pack] = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' }))
@@ -27,7 +31,7 @@ for (const f of ['dist/index.js', 'dist/index.cjs', 'dist/index.d.ts', 'dist/ind
 // 2. import and require
 const esm = await import(pathToFileURL(join(root, 'dist/index.js')).href)
 const cjs = require(join(root, 'dist/index.cjs'))
-for (const name of ['createSlotEngine', 'validateConfig', 'SlotConfigError']) {
+for (const name of ['createSlotEngine', 'validateConfig', 'SlotConfigError', 'freeTime']) {
   assert.equal(typeof esm[name], 'function', `import: ${name}`)
   assert.equal(typeof cjs[name], 'function', `require: ${name}`)
 }
@@ -44,9 +48,17 @@ assert.ok(!/weekdaysShort\s*\(\)\s*\{/.test(cjsText), 'neramjs code looks bundle
 
 // 4. Size
 const { build } = await import(pathToFileURL(require.resolve('esbuild')).href)
-const out = await build({ entryPoints: [join(root, 'dist/index.js')], bundle: true, minify: true, format: 'esm', external: ['neramjs', 'neramjs/*'], write: false, logLevel: 'silent' })
-const size = gzipSync(out.outputFiles[0].contents).length
-assert.ok(size <= BUDGET, `size ${size} B is over the ${BUDGET} B budget`)
+const sizeOf = async (names) => {
+  const out = await build({
+    stdin: { contents: `export { ${names} } from './dist/index.js'`, resolveDir: root, loader: 'js' },
+    bundle: true, minify: true, format: 'esm', external: ['neramjs', 'neramjs/*'], write: false, logLevel: 'silent',
+  })
+  return gzipSync(out.outputFiles[0].contents).length
+}
+const size = await sizeOf('createSlotEngine, validateConfig, SlotConfigError')
+const freeSize = (await sizeOf('createSlotEngine, validateConfig, SlotConfigError, freeTime')) - size
+assert.ok(size <= BUDGET, `createSlotEngine: size ${size} B is over the ${BUDGET} B budget`)
+assert.ok(freeSize <= FREE_BUDGET, `freeTime adds ${freeSize} B, over its ${FREE_BUDGET} B budget`)
 
 // 5. Types for a CommonJS TypeScript project
 const tmp = mkdtempSync(join(root, '.types-check-')) // inside the package, so neramjs resolves from its node_modules
@@ -64,4 +76,4 @@ export { list }
   rmSync(tmp, { recursive: true, force: true })
 }
 
-console.log(`package ok: ${files.length} files, ${size} B min+gzip (budget ${BUDGET} B), import and require agree`)
+console.log(`package ok: ${files.length} files; createSlotEngine ${size} B min+gzip (budget ${BUDGET} B), freeTime adds ${freeSize} B (budget ${FREE_BUDGET} B); import and require agree`)

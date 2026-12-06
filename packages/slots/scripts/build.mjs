@@ -38,11 +38,11 @@ await build({
 // A .d.cts can't `export *` from ESM, so each type is named here, with its parameters.
 const TYPES = {
   As: '', Out: '<A>', OutputFormat: '', OutputMap: '', SlotRecord: '', Weekday: '', DayKey: '', Clock: '', ClockRange: '', DateString: '', Length: '',
-  TimeInput: '', WindowObject: '', WindowSpec: '', Hours: '', Breaks: '', ScheduleSpec: '', Period: '', TimeRange: '',
-  SlotConfig: '', WindowJSON: '', WeekJSON: '', SlotConfigJSON: '', Reason: '', VerifyReason: '',
+  TimeInput: '', Capacity: '', WindowObject: '', WindowSpec: '', Hours: '', Breaks: '', ScheduleSpec: '', Period: '', TimeRange: '',
+  SlotConfig: '', SlotConfigBase: '', SessionSpec: '', SessionJSON: '', WindowJSON: '', WeekJSON: '', SlotConfigJSON: '', Reason: '', VerifyReason: '',
   CheckResult: '<R extends string = M.Reason>', Slot: '<T>', PreparedBookings: '', Bookings: '', QueryOptions: '',
   SlotsOptions: "<A extends M.As = 'neram'>", NextOptions: "<A extends M.As = 'neram'>", SlotTime: '<A extends M.As>',
-  SlotsOptionsWith: '<R>', NextOptionsWith: '<R>', VerifyRequest: '', DayHours: '', SlotConfigIssue: '',
+  SlotsOptionsWith: '<R>', NextOptionsWith: '<R>', FreeOptions: "<A extends M.As = 'neram'>", FreeRange: '<T>', VerifyRequest: '', DayHours: '', SlotConfigIssue: '',
   ValidationResult: '', SlotEngine: '',
 }
 const source = readFileSync(join(root, 'src/types.ts'), 'utf8')
@@ -56,6 +56,7 @@ writeFileSync(
 
 export declare const createSlotEngine: typeof M.createSlotEngine
 export declare const validateConfig: typeof M.validateConfig
+export declare const freeTime: typeof M.freeTime
 export declare const SlotConfigError: typeof M.SlotConfigError
 export type SlotConfigError = M.SlotConfigError
 ${Object.entries(TYPES).map(([name, params]) => `export type ${name}${params} = M.${name}${args(params)}`).join('\n')}

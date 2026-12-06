@@ -1,0 +1,43 @@
+{
+  "tz": "Asia/Kolkata",
+  "grid": 15,
+  "minNotice": "PT1H",
+  "maxAdvance": "P60D",
+  "holidays": ["2027-01-14"],
+  "services": {
+    "haircut": { "name": "Haircut", "duration": 45 },
+    "colour": { "name": "Hair colour", "duration": 120 },
+    "beard": { "name": "Beard trim", "duration": 30 },
+    "massage": { "name": "Massage", "duration": 60 }
+  },
+  "resources": [
+    {
+      "id": "asha",
+      "name": "Asha",
+      "services": ["haircut", "colour"],
+      "schedule": {
+        "hours": { "tue-fri": ["10:00-18:00"], "sat": ["09:00-13:00"] },
+        "breaks": { "tue-fri": ["13:00-14:00"] },
+        "holidays": ["2027-03-19"]
+      }
+    },
+    {
+      "id": "ravi",
+      "name": "Ravi",
+      "services": ["haircut", "beard"],
+      "schedule": {
+        "hours": { "wed-sun": ["12:00-20:00"] },
+        "breaks": { "daily": ["15:00-15:30"] },
+        "dates": { "2027-03-17": ["12:00-15:00"] }
+      }
+    },
+    {
+      "id": "room-1",
+      "name": "Massage room",
+      "services": ["massage"],
+      "schedule": {
+        "hours": { "tue-sun": ["10:00-20:00"] }
+      }
+    }
+  ]
+}

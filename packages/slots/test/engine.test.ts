@@ -141,12 +141,12 @@ test('matches neramjs rrule for the same weekly pattern', () => {
 })
 
 test('bad config is rejected with a clear message and its path', () => {
-  assert.throws(() => createSlotEngine({ tz: 'UTC', duration: 30, hours: { mon: ['17:00-09:00'] } }), /hours\.mon\[0\]: .*cross midnight/)
+  assert.throws(() => createSlotEngine({ tz: 'UTC', duration: 30, hours: { mon: ['17:00-17:00'] } }), /hours\.mon\[0\]: .*starts and ends at the same time/)
   assert.throws(() => createSlotEngine({ tz: 'UTC', duration: 30, hours: { funday: ['09:00-10:00'] } }), /hours\.funday: "funday" is not a day/)
   assert.throws(() => createSlotEngine({ tz: 'UTC', duration: 0, hours: {} }), /duration: must be a whole number of minutes \(at least 1\)/)
   assert.throws(() => createSlotEngine({ tz: 'Mars/Base', duration: 30, hours: {} }), /tz: "Mars\/Base" is not a time zone/)
   assert.throws(() => createSlotEngine({ tz: 'UTC', duration: 30, hours: { mon: ['09:00-11:00', '10:00-12:00'] } }), /hours\.mon\[1\]: overlaps hours\.mon\[0\]/)
-  assert.throws(() => createSlotEngine({ tz: 'UTC', duration: 30, hours: { mon: ['17:00-09:00'] } }), SlotConfigError)
+  assert.throws(() => createSlotEngine({ tz: 'UTC', duration: 30, hours: { mon: ['17:00-17:00'] } }), SlotConfigError)
 })
 
 test('neramjs extras: readable durations, format strings, Neram output', () => {
@@ -253,7 +253,7 @@ test('verify(): backend re-checks a request from the frontend', () => {
 
 test('a window without a slot length, and no default, is rejected', () => {
   assert.throws(() => createSlotEngine({ tz: 'UTC', hours: { mon: ['09:00-10:00'] } }), /hours\.mon\[0\]\.duration: is required/)
-  assert.throws(() => createSlotEngine({ tz: 'UTC', duration: 30, hours: { mon: ['09:00-12:00'] }, breaks: { mon: ['12:00-11:00'] } }), /must end after/)
+  assert.throws(() => createSlotEngine({ tz: 'UTC', duration: 30, hours: { mon: ['09:00-12:00'] }, breaks: { mon: ['12:00-12:00'] } }), /starts and ends at the same time/)
 })
 
 test('isSlot() and slots() agree with mixed windows, breaks and bookings (every minute for two weeks)', () => {
@@ -391,7 +391,7 @@ test('periods: bad settings throw RangeError', () => {
   bad([{ from: '2027-02-30', hours: {} }])                        // not a date
   bad([{ from: '2027-02-10', until: '2027-02-01', hours: {} }])   // ends before it starts
   bad([{ from: '2027-02-01' }])                                   // no hours
-  bad([{ from: '2027-02-01', hours: { mon: ['10:00-09:00'] } }])  // bad window
+  bad([{ from: '2027-02-01', hours: { mon: ['10:00-10:00'] } }])  // bad window
 })
 
 // ---------------------------------------------------------------------------
@@ -423,4 +423,22 @@ test('slots() limit: bookings, includeTaken, maxAdvance, neramjs `to`, and bad i
   for (const call of [() => e.slots('2026-12-08'), () => e.slots('2026-12-08', {}), () => e.slots('2026-12-08', { limit: 0 }), () => e.slots('2026-12-08', '2026-12-09', { limit: 1.5 })]) {
     assert.throws(call, RangeError)
   }
+})
+
+test('configs written for 0.1 keep the version 0.1.0 gave them', () => {
+  // Versions computed with 0.1.0. A change here invalidates versions apps have stored: call it out in the changelog.
+  const configs = {
+    clinic: {
+      tz: 'Asia/Kolkata', duration: 30, gap: 10,
+      hours: { 'tue-sat': [{ time: '09:00-13:00', label: 'Morning' }, { time: '17:00-21:00', duration: 15, gap: 5, label: 'Evening' }], mon: ['10:00-16:00'] },
+      breaks: { daily: ['11:00-11:15'] }, holidays: ['2026-12-25'],
+      periods: [{ from: '2027-04-01', until: '2027-06-30', label: 'Summer', hours: { 'mon-sat': ['07:00-12:00'] } }],
+      minNotice: 'PT2H', maxAdvance: 'P30D',
+    },
+    shop: { tz: 'America/New_York', duration: 45, gap: 15, hours: { daily: ['08:00-20:00'] }, dates: { '2027-01-01': [] }, blocked: [['2027-02-01T10:00', '2027-02-01T12:00']] },
+    bar: { tz: 'Europe/London', duration: 60, hours: { 'fri-sat': ['18:00-24:00'] }, periods: [{ from: '2027-06-01', hours: { daily: ['12:00-23:00'] }, breaks: {} }] },
+    tiny: { tz: 'UTC', duration: 30, hours: {} },
+  }
+  const versions = Object.fromEntries(Object.entries(configs).map(([k, c]) => [k, createSlotEngine(c).version]))
+  assert.deepEqual(versions, { clinic: 'qqhnwz', shop: '12ewz4e', bar: '1xt1c1f', tiny: 'dhiq0a' })
 })

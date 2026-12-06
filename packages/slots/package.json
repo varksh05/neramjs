@@ -1,6 +1,6 @@
 {
   "name": "@neramjs/slots",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Booking slots from opening hours: list free slots, check a time in microseconds, and keep frontend and backend in step with one JSON config. Time zones and daylight saving handled by neramjs.",
   "keywords": [
     "booking",
@@ -67,6 +67,7 @@
     "test:package": "npm run build && node scripts/check-package.mjs",
     "parity": "node scripts/parity.mjs",
     "bench": "node scripts/bench.mjs",
+    "bench:capacity": "node scripts/bench-capacity.mjs",
     "prepublishOnly": "npm run typecheck && npm run test:dist && node scripts/check-package.mjs"
   },
   "peerDependencies": {
