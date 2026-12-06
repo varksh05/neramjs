@@ -10,12 +10,13 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { schema } from './schema.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const dist = join(root, 'dist')
 const require = createRequire(join(root, 'package.json'))
-const { build } = await import(require.resolve('esbuild'))
+const { build } = await import(pathToFileURL(require.resolve('esbuild')).href)
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 
 rmSync(dist, { recursive: true, force: true })

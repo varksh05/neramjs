@@ -115,6 +115,9 @@ jobs:
       - run: npm ci
       # The package's neramjs dev dependency is this repo, so it needs neramjs built.
       - run: npm run build
+      # One test compares output formats with @neramjs/recur, a dev dependency from this repo.
+      - run: npm ci && npm run build
+        working-directory: packages/recur
       - run: npm ci
         working-directory: packages/slots
       - run: npm run typecheck

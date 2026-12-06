@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
 
 const root = resolve(import.meta.dirname, '..')
@@ -23,7 +24,7 @@ for (const f of files) assert.match(f, /^(dist\/|README\.md$|LICENSE$|CHANGELOG\
 for (const f of ['dist/index.js', 'dist/index.cjs', 'dist/index.d.ts', 'dist/index.d.cts', 'dist/cron.global.js']) assert.ok(files.includes(f), `missing: ${f}`)
 
 // 2. import and require
-const esm = await import(join(root, 'dist/index.js'))
+const esm = await import(pathToFileURL(join(root, 'dist/index.js')).href)
 const cjs = require(join(root, 'dist/index.cjs'))
 const { neram } = await import('neramjs')
 const expr = ['0 9 * * MON-FRI', { tz: 'Asia/Kolkata' }]

@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = resolve(import.meta.dirname, '..')
@@ -24,7 +25,7 @@ for (const f of files) assert.match(f, /^(dist\/|schema\.json$|README\.md$|LICEN
 for (const f of ['dist/index.js', 'dist/index.cjs', 'dist/index.d.ts', 'dist/index.d.cts', 'schema.json', 'README.md', 'LICENSE', 'CHANGELOG.md']) assert.ok(files.includes(f), `missing from the package: ${f}`)
 
 // 2. import and require
-const esm = await import(join(root, 'dist/index.js'))
+const esm = await import(pathToFileURL(join(root, 'dist/index.js')).href)
 const cjs = require(join(root, 'dist/index.cjs'))
 for (const name of ['createSlotEngine', 'validateConfig', 'SlotConfigError']) {
   assert.equal(typeof esm[name], 'function', `import: ${name}`)
@@ -42,7 +43,7 @@ assert.match(cjsText, /require\("neramjs"\)/, 'index.cjs should require neramjs'
 assert.ok(!/weekdaysShort\s*\(\)\s*\{/.test(cjsText), 'neramjs code looks bundled into index.cjs')
 
 // 4. Size
-const { build } = await import(require.resolve('esbuild'))
+const { build } = await import(pathToFileURL(require.resolve('esbuild')).href)
 const out = await build({ entryPoints: [join(root, 'dist/index.js')], bundle: true, minify: true, format: 'esm', external: ['neramjs', 'neramjs/*'], write: false, logLevel: 'silent' })
 const size = gzipSync(out.outputFiles[0].contents).length
 assert.ok(size <= BUDGET, `size ${size} B is over the ${BUDGET} B budget`)
