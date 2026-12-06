@@ -43,6 +43,9 @@
     "./global": "./dist/recur.global.js",
     "./package.json": "./package.json"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "files": [
     "dist",
     "README.md",

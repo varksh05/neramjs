@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 — unreleased
+## 0.3.0 — 2026-12-06
 
 Repeat rules and cron move out of neramjs into their own packages, so apps that only need dates install less.
 

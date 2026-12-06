@@ -42,6 +42,9 @@
     "./global": "./dist/cron.global.js",
     "./package.json": "./package.json"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "files": [
     "dist",
     "README.md",

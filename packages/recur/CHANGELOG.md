@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 — unreleased
+## 0.3.0 — 2026-12-06
 
 - First release as its own package. rrule, parseRRule and RRule moved here from `neramjs/recur`, with the same API and the same
   answers:
