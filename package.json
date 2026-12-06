@@ -25,6 +25,10 @@
   "bugs": {
     "url": "https://github.com/varksh05/neramjs/issues"
   },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/varksh05"
+  },
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

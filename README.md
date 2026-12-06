@@ -159,6 +159,12 @@ npm i neramjs @neramjs/slots
 
 Try neramjs without installing it: **[open the playground](https://neramjs-website.vercel.app/playground/)**.
 
+## Sponsor
+
+If neramjs saves you time, you can support its development on
+**[GitHub Sponsors](https://github.com/sponsors/varksh05)**. Sponsorships pay for bug fixes, new features, docs and
+keeping up with time-zone data and `Intl` changes.
+
 ## Contributing
 
 Bug reports and pull requests are welcome. See [CONTRIBUTING.md](./CONTRIBUTING.md) for running the tests and the docs site.
