@@ -3,9 +3,9 @@
 // a reason or null, bad settings throw RangeError, and `as` takes the same formats as @neramjs/recur.
 
 import { neram, type Neram } from 'neramjs'
-import { compile, DAY, DAY_NAMES, Issues, MINUTE, parseMinutes, type Compiled, type Schedule, type Window } from './config.ts'
+import { compile, DAY, DAY_NAMES, Issues, MINUTE, parseMinutes, type Compiled, type RRuleFn, type Schedule, type Window } from './config.ts'
 import type {
-  As, Bookings, CheckResult, DayHours, NextOptions, PreparedBookings, QueryOptions, Reason, Slot, SlotConfig,
+  As, Bookings, CheckResult, DayHours, EngineOptions, RecurringSpec, NextOptions, PreparedBookings, QueryOptions, Reason, Slot, SlotConfig,
   SessionJSON, SlotConfigIssue, SlotConfigJSON, SlotEngine, SlotsOptions, TimeInput, TimeRange, ValidationResult, VerifyRequest,
   WeekJSON, WindowJSON,
 } from './types.ts'
@@ -146,8 +146,8 @@ function merge(items: Item[], held: Map<string, Held> = new Map()): Intervals {
 }
 
 /** Builds the engine, recording problems. Returns undefined only when there's too little to build anything. */
-function build(config: unknown, issues: Issues): SlotEngine | undefined {
-  const c: Compiled | undefined = compile(config, issues)
+export function build(config: unknown, issues: Issues, options: EngineOptions = {}): SlotEngine | undefined {
+  const c: Compiled | undefined = compile(config, issues, options.rrule as RRuleFn | undefined)
   if (!c || !c.tz) return undefined
   const { tz, base, runs, special } = c
 
@@ -259,7 +259,27 @@ function build(config: unknown, issues: Issues): SlotEngine | undefined {
 
   /** The local calendar day of a neramjs value, as a day number. */
   const dayNumberOf = (d: Neram) => Math.floor((d.valueOf() + d.utcOffset() * MINUTE) / DAY)
-  const windowsOn = (day: number, weekday: number): readonly Window[] => (hasSpecial && special.get(day)) || scheduleOn(day).weekly[weekday]
+  // Recurring rules, expanded a block of days at a time on first use: day number -> the rule that wins that day.
+  const { recurring } = c
+  const hasRecurring = recurring.length > 0
+  const ruleDays = new Map<number, Map<number, number>>()
+  const ruleOn = (day: number) => {
+    const block = Math.floor(day / 366)
+    let hit = ruleDays.get(block)
+    if (!hit) {
+      ruleDays.set(block, (hit = new Map()))
+      recurring.forEach((rule, i) => { for (const d of rule.days(block * 366, block * 366 + 366)) hit!.set(d, i) })
+    }
+    return hit.get(day)
+  }
+  const recurOn = (day: number, weekday: number) => {
+    const i = ruleOn(day)
+    if (i === undefined) return
+    const s = scheduleOn(day)
+    return recurring[i].apply(s.weekly[weekday], s, weekday)
+  }
+  const windowsOn = (day: number, weekday: number): readonly Window[] =>
+    (hasSpecial && special.get(day)) || (hasRecurring && recurOn(day, weekday)) || scheduleOn(day).weekly[weekday]
 
   /**
    * True when a day has no daylight-saving change: it starts at 00:00 and the next day starts with the same offset.
@@ -286,7 +306,7 @@ function build(config: unknown, issues: Issues): SlotEngine | undefined {
   }
 
   // Capacity: when every slot holds one booking (the default), bookings are only tested for overlap, as in 0.1.
-  const allWindows = [...base.weekly, ...runs.flatMap((r) => r.schedule.weekly), ...special.values()].flat()
+  const allWindows = [...base.weekly, ...runs.flatMap((r) => r.schedule.weekly), ...special.values(), ...recurring.map((r) => r.sample)].flat()
   const counting = [...allWindows, ...sessions.map((x) => x.w)].some((w) => w.capacity !== 1 || w.types !== null)
   // Overnight windows run past midnight into the next day. Configs without them never look at yesterday.
   const overnight = allWindows.some((w) => w.end > DAY_MINUTES)
@@ -370,11 +390,17 @@ function build(config: unknown, issues: Issues): SlotEngine | undefined {
   })
   const weekJSON = (weekly: (readonly Window[])[]) => Object.fromEntries(DAY_NAMES.map((name, d) => [name, weekly[d].map(windowJSON)])) as WeekJSON
   const dateJSON = (day: number) => neram.utc(day * DAY).format('YYYY-MM-DD')
+  // With recurring rules, breaks are written too: a rule's hours take the day's breaks. (Weekly hours already have
+  // them cut out, so cutting again changes nothing.)
+  const breaksJSON = (sch: Schedule) => (hasRecurring
+    ? { breaks: Object.fromEntries(DAY_NAMES.map((name, d) => [name, sch.dayBreaks[d].map(([a, b]) => `${clock(a)}-${clock(b)}`)]).filter(([, l]) => l.length)) }
+    : {})
   const normalised: SlotConfigJSON = {
     tz,
     minNotice: c.noticeMinutes,
     maxAdvance: c.advanceMinutes === Infinity ? null : c.advanceMinutes,
     hours: weekJSON(base.weekly),
+    ...breaksJSON(base),
     // Left out when there are none, so configs without periods keep their version.
     ...(hasRuns ? {
       periods: runs.map((r) => ({
@@ -382,9 +408,11 @@ function build(config: unknown, issues: Issues): SlotEngine | undefined {
         until: r.until === Infinity ? null : dateJSON(r.until - 1),
         ...(r.label ? { label: r.label } : {}),
         hours: weekJSON(r.schedule.weekly),
+        ...breaksJSON(r.schedule),
       })),
     } : {}),
     ...(allSessions.length ? { sessions: allSessions.map((x) => x.json) } : {}),
+    ...(hasRecurring ? { recurring: recurring.map((r) => (r.json.hours ? { ...r.json, hours: r.sample.map(windowJSON) } : r.json)) as unknown as RecurringSpec[] } : {}),
     dates: Object.fromEntries([...special.keys()].sort((a, b) => a - b).map((n) => [dateJSON(n), special.get(n)!.map(windowJSON)])),
     blocked: Array.from(blocked.starts, (s, i) => ({ start: new Date(s).toISOString(), end: new Date(blocked.ends[i]).toISOString() })),
   }
@@ -652,6 +680,7 @@ function build(config: unknown, issues: Issues): SlotEngine | undefined {
       return {
         date,
         period: (hasRuns && runOn(n)?.label) || null,
+        ...(hasRecurring && !(hasSpecial && special.has(n)) && ruleOn(n) !== undefined ? { recurring: recurring[ruleOn(n)!].label ?? (recurring[ruleOn(n)!].json.rule as string) } : {}),
         closed: windows.length === 0 && daySessions.length === 0,
         open: windows.map((w) => ({
           from: wallFrom(w.start), to: wallTo(w.end), ...(w.end > DAY_MINUTES ? { nextDay: true } : {}),
@@ -695,7 +724,7 @@ export const internals = new WeakMap<object, Internals>()
 const fail = <R extends string>(reason: R) => ({ ok: false as const, reason, start: null, end: null, duration: null, label: null })
 
 /** FNV-1a: a short, stable hash of the normalised config. */
-function hash(text: string) {
+export function hash(text: string) {
   let h = 0x811c9dc5
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i)
@@ -720,16 +749,16 @@ function deepFreeze<T>(x: T): T {
  * shop.slots('2026-12-08', '2026-12-09', { as: 'local' })
  * ```
  */
-export function createSlotEngine(config: SlotConfig | SlotConfigJSON): SlotEngine {
+export function createSlotEngine(config: SlotConfig | SlotConfigJSON, options?: EngineOptions): SlotEngine {
   const issues = new Issues()
-  const engine = build(config, issues)
+  const engine = build(config, issues, options)
   if (issues.list.length || !engine) throw new SlotConfigError(issues.list)
   return engine
 }
 
 /** Check a config without building an engine: every problem with its path, for an admin form. Never throws. */
-export function validateConfig(config: unknown): ValidationResult {
+export function validateConfig(config: unknown, options?: EngineOptions): ValidationResult {
   const issues = new Issues()
-  build(config, issues)
+  build(config, issues, options)
   return issues.list.length ? { ok: false, issues: issues.list } : { ok: true, issues: [] }
 }

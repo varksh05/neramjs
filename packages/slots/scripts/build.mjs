@@ -43,7 +43,11 @@ const TYPES = {
   CheckResult: '<R extends string = M.Reason>', Slot: '<T>', PreparedBookings: '', Bookings: '', QueryOptions: '',
   SlotsOptions: "<A extends M.As = 'neram'>", NextOptions: "<A extends M.As = 'neram'>", SlotTime: '<A extends M.As>',
   SlotsOptionsWith: '<R>', NextOptionsWith: '<R>', FreeOptions: "<A extends M.As = 'neram'>", FreeRange: '<T>', VerifyRequest: '', DayHours: '', SlotConfigIssue: '',
-  ValidationResult: '', SlotEngine: '',
+  ValidationResult: '', SlotEngine: '', RecurringSpec: '', EngineOptions: '',
+  ServiceSpec: '', ResourceSpec: '', ResourceConfig: '', ResourceConfigJSON: '', ResourceBooking: '', ResourceQueryOptions: '',
+  ResourceSlotsOptions: "<A extends M.As = 'neram'>", ResourceSlot: '<T>', ResourceCheckResult: '<R extends string = M.Reason>',
+  ResourceVerifyRequest: '', ResourceVerifyResult: '', ResourceEngine: '',
+  BookingStatus: '', BookingRecord: '', HoldRequest: '', HoldOptions: '', LifecycleReason: '', LifecycleResult: '',
 }
 const source = readFileSync(join(root, 'src/types.ts'), 'utf8')
 const exported = [...source.matchAll(/^export (?:type|interface) (\w+)/gm)].map((m) => m[1])
@@ -57,6 +61,13 @@ writeFileSync(
 export declare const createSlotEngine: typeof M.createSlotEngine
 export declare const validateConfig: typeof M.validateConfig
 export declare const freeTime: typeof M.freeTime
+export declare const createResourceEngine: typeof M.createResourceEngine
+export declare const validateResourceConfig: typeof M.validateResourceConfig
+export declare const hold: typeof M.hold
+export declare const confirm: typeof M.confirm
+export declare const cancel: typeof M.cancel
+export declare const reschedule: typeof M.reschedule
+export declare const active: typeof M.active
 export declare const SlotConfigError: typeof M.SlotConfigError
 export type SlotConfigError = M.SlotConfigError
 ${Object.entries(TYPES).map(([name, params]) => `export type ${name}${params} = M.${name}${args(params)}`).join('\n')}

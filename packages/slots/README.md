@@ -57,6 +57,9 @@ clinic.hoursOn('2026-12-08')                                // windows and break
 | Sessions | Shows, classes and events at set times, next to or instead of weekly hours, with bookings by session id |
 | Reasons | `invalid`, `closed`, `outside-hours`, `off-grid`, `too-soon`, `not-on-sale`, `too-far`, `blocked`, `booked`, plus `stale-config` and `mismatch` from `verify()` |
 | Free time | `freeTime()`: free ranges such as "free 11:30–13:00", ignoring the slot grid |
+| Repeat rules | `recurring`: alternate Saturdays, the first Monday of the month, with an RRULE from `@neramjs/recur` |
+| Resources | `createResourceEngine()`: staff, rooms, courts or bays with their own hours, services with clean-up time |
+| Lifecycle | `hold`, `confirm`, `cancel`, `reschedule`, `active`: holds that lapse, on plain records you store |
 | Sync | `engine.config` and `engine.version` for the browser, `verify()` on the server |
 | Output | `as` takes the same formats as `@neramjs/recur`: `'iso'`, `'local'`, `'epoch'`, a function, … |
 | Validation | Every problem in a config at once, with its path, such as `hours.mon[0].duration` |
@@ -243,6 +246,94 @@ freeTime(studio, '2027-03-15', '2027-03-16', { bookings, as: (d) => d.format('HH
 - Ranges that touch are merged, such as an overnight window and the next day's hours. Slots not on sale yet
   (`salesOpen`) aren't free time.
 - It's a separate function, so apps that don't import it don't carry it (about 0.6 KB).
+
+## Repeat rules
+
+Weekly `hours` can't say "every other Saturday" or "closed the first Monday of the month". `recurring` can: each rule
+is an RFC 5545 RRULE, read with `rrule` from [@neramjs/recur](https://www.npmjs.com/package/@neramjs/recur), that gives
+its days their own `hours`, closes them (`closed: true`), or adds `breaks`.
+
+```js
+import { createSlotEngine } from '@neramjs/slots'
+import { rrule } from '@neramjs/recur'
+
+const barber = createSlotEngine({
+  tz: 'Europe/London', duration: 30,
+  hours: { 'mon-fri': ['10:00-12:00'] },
+  recurring: [
+    { rule: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=SA', from: '2027-03-06', hours: ['09:00-11:00'], label: 'Alternate Saturdays' },
+    { rule: 'FREQ=MONTHLY;BYDAY=1MO', from: '2027-03-01', closed: true, label: 'Stock day' },
+    { rule: 'FREQ=WEEKLY;BYDAY=WE', from: '2027-03-01', breaks: ['10:30-11:00'] },
+  ],
+}, { rrule })
+
+barber.hoursOn('2027-03-01').recurring   // 'Stock day'
+```
+
+- `from` is the first day the rule can hit and the day it counts from; `until` (or the rule's `COUNT`/`UNTIL`) ends it.
+- On a day two rules hit, the later one wins. `dates` and `holidays` beat rules; a rule beats `periods` and weekly
+  hours. A rule's `hours` take the config's `duration`, `step` and the day's breaks.
+- `rrule` is passed in, so apps without rules don't carry an RRULE parser: `createSlotEngine(config, { rrule })` and
+  `validateConfig(config, { rrule })`.
+
+## Several resources
+
+`createResourceEngine()` is for staff, rooms, courts or bays, each with its own hours, and services of different
+lengths. A service fits where a resource that offers it is free for all of it. `after` is clean-up time: it keeps the
+resource busy without showing in the customer's slot.
+
+```js
+import { createResourceEngine } from '@neramjs/slots'
+
+const salon = createResourceEngine({
+  tz: 'Asia/Kolkata', step: 15,
+  services: { haircut: { duration: 45, after: 15 }, colour: { duration: 120 } },
+  resources: [
+    { id: 'asha', services: ['haircut', 'colour'], hours: { 'tue-sat': ['10:00-18:00'] }, breaks: { daily: ['13:00-14:00'] } },
+    { id: 'ravi', services: ['haircut'], hours: { 'wed-sun': ['12:00-20:00'] } },
+  ],
+})
+
+const bookings = [{ resource: 'asha', service: 'colour', start: '2027-03-17T10:00', end: '2027-03-17T12:00' }]
+salon.slots('haircut', '2027-03-17', { bookings, limit: 2, as: (d) => d.format('HH:mm') })
+// [{ start: '12:00', end: '12:45', service: 'haircut', label: null, resources: ['asha', 'ravi'] },
+//  { start: '12:15', end: '13:00', service: 'haircut', label: null, resources: ['ravi'] }]
+salon.verify({ service: 'haircut', start: '2027-03-17T12:00', version: salon.version }, { bookings })
+// { ok: true, resource: 'asha', start, end, ... }
+```
+
+- A resource takes anything a slot config does: `hours`, `breaks`, `holidays`, `dates`, `periods`, `blocked`,
+  `capacity`, `sessions`, `recurring`. `tz`, `step`, `minNotice`, `maxAdvance`, `salesOpen` and `holidays` at the top
+  apply to all of them.
+- Bookings are `{ resource, start, end, service? }`; each blocks only its own resource, plus its service's `after`.
+- `check()`, `slots()` and `next()` take `resource` to ask about one. `verify()` picks who takes the booking:
+  `assign: 'first'` (config order, the default) or `'least-busy'` (fewest booked minutes that day).
+- `hoursOn(resource, date)`, and `engineFor(resource)` for a resource's own slot engine, such as for `freeTime()`.
+- Its own export: about 2 KB on top of `createSlotEngine`, only for apps that import it.
+
+## Holds and bookings
+
+Plain functions for a booking's life: hold a slot while the customer pays, confirm it, cancel it, move it. Nothing is
+stored here: save the record each one returns, and pass every record back in as `bookings`.
+
+```js
+import { hold, confirm, cancel, reschedule, active } from '@neramjs/slots'
+
+const h = hold(shop, { start: '2027-03-16T10:00', version: shop.version }, { bookings: records, ttl: 'PT10M', id: 'b-1' })
+// { ok: true, booking: { id: 'b-1', start, end, status: 'held', heldUntil } }  or  { ok: false, reason: 'booked' }
+
+confirm(h.booking)                                          // status 'confirmed', or reason 'expired' once the hold lapsed
+cancel(booking)                                             // status 'cancelled': it stops counting at once
+reschedule(shop, booking, '2027-03-16T11:00', { bookings: records })   // checked without counting itself
+active(records)                                             // confirmed, no status, or a hold that hasn't lapsed
+```
+
+- Works with either engine. With a resource engine, the request names its `service`, and the booking keeps the
+  `resource` that `verify()` picked; `reschedule()` takes `resource` to move it to someone else.
+- `now` is epoch milliseconds, a `Date` or ISO text with an offset. `hold()` and `reschedule()` also read text without
+  an offset in the engine's zone, as the engine does.
+- Two requests at the same moment can both pass `hold()`: save holds inside a transaction or behind a unique index,
+  as [examples/api](examples/api) does.
 
 ## Config problems
 

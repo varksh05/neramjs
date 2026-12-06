@@ -17,10 +17,13 @@ import { gzipSync } from 'node:zlib'
 const root = resolve(import.meta.dirname, '..')
 const require = createRequire(join(root, 'package.json'))
 // Bytes, min+gzip, without neramjs, per export. createSlotEngine: 7.2 kB in 0.1.0; capacity, per-query duration,
-// overnight windows, sessions and salesOpen took it to 10.5 kB in 0.2.0. freeTime is its own export, measured as what
+// overnight windows, sessions and salesOpen took it to 10.5 kB in 0.2.0; recurring rules to 11.6 kB in 0.3.0. freeTime is its own export, measured as what
 // it adds on top, so apps that don't use it don't pay for it.
-const BUDGET = 10_500
+const BUDGET = 11_700
 const FREE_BUDGET = 1_000
+// createResourceEngine and the lifecycle helpers (hold, confirm, cancel, reschedule, active) are their own exports too.
+const RESOURCES_BUDGET = 2_200
+const LIFECYCLE_BUDGET = 800
 
 // 1. What gets packed
 const [pack] = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' }))
@@ -31,7 +34,7 @@ for (const f of ['dist/index.js', 'dist/index.cjs', 'dist/index.d.ts', 'dist/ind
 // 2. import and require
 const esm = await import(pathToFileURL(join(root, 'dist/index.js')).href)
 const cjs = require(join(root, 'dist/index.cjs'))
-for (const name of ['createSlotEngine', 'validateConfig', 'SlotConfigError', 'freeTime']) {
+for (const name of ['createSlotEngine', 'validateConfig', 'SlotConfigError', 'freeTime', 'createResourceEngine', 'validateResourceConfig', 'hold', 'confirm', 'cancel', 'reschedule', 'active']) {
   assert.equal(typeof esm[name], 'function', `import: ${name}`)
   assert.equal(typeof cjs[name], 'function', `require: ${name}`)
 }
@@ -57,8 +60,12 @@ const sizeOf = async (names) => {
 }
 const size = await sizeOf('createSlotEngine, validateConfig, SlotConfigError')
 const freeSize = (await sizeOf('createSlotEngine, validateConfig, SlotConfigError, freeTime')) - size
+const resourcesSize = (await sizeOf('createSlotEngine, validateConfig, SlotConfigError, createResourceEngine, validateResourceConfig')) - size
+const lifecycleSize = (await sizeOf('createSlotEngine, validateConfig, SlotConfigError, hold, confirm, cancel, reschedule, active')) - size
 assert.ok(size <= BUDGET, `createSlotEngine: size ${size} B is over the ${BUDGET} B budget`)
 assert.ok(freeSize <= FREE_BUDGET, `freeTime adds ${freeSize} B, over its ${FREE_BUDGET} B budget`)
+assert.ok(resourcesSize <= RESOURCES_BUDGET, `createResourceEngine adds ${resourcesSize} B, over its ${RESOURCES_BUDGET} B budget`)
+assert.ok(lifecycleSize <= LIFECYCLE_BUDGET, `the lifecycle helpers add ${lifecycleSize} B, over their ${LIFECYCLE_BUDGET} B budget`)
 
 // 5. Types for a CommonJS TypeScript project
 const tmp = mkdtempSync(join(root, '.types-check-')) // inside the package, so neramjs resolves from its node_modules
@@ -76,4 +83,4 @@ export { list }
   rmSync(tmp, { recursive: true, force: true })
 }
 
-console.log(`package ok: ${files.length} files; createSlotEngine ${size} B min+gzip (budget ${BUDGET} B), freeTime adds ${freeSize} B (budget ${FREE_BUDGET} B); import and require agree`)
+console.log(`package ok: ${files.length} files; createSlotEngine ${size} B min+gzip (budget ${BUDGET} B), freeTime adds ${freeSize} B (budget ${FREE_BUDGET} B), createResourceEngine ${resourcesSize} B (budget ${RESOURCES_BUDGET} B), lifecycle ${lifecycleSize} B (budget ${LIFECYCLE_BUDGET} B); import and require agree`)

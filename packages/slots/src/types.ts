@@ -167,12 +167,35 @@ export interface SessionJSON {
   salesOpen?: string
 }
 
-/** A config: weekly `hours`, `sessions`, or both. */
+/** A config: weekly `hours`, `sessions`, `recurring` rules, or any of them together. */
 export type SlotConfig = SlotConfigBase & (
   | { hours: Hours; sessions?: SessionSpec[] }
   /** Shows, classes or events at set times: one slot each, next to (or instead of) weekly hours. */
   | { hours?: Hours; sessions: SessionSpec[] }
+  | { hours?: Hours; recurring: RecurringSpec[] }
 )
+
+/**
+ * A repeat rule for days a weekly table can't say: alternate Saturdays, the first Monday of the month. `rule` is an
+ * RFC 5545 RRULE read from `from`; give the day its own `hours`, close it (`closed: true`), or add `breaks`. Needs
+ * `rrule` from @neramjs/recur: `createSlotEngine(config, { rrule })`.
+ */
+export type RecurringSpec = {
+  /** `'FREQ=WEEKLY;INTERVAL=2;BYDAY=SA'`. */
+  rule: string
+  /** The first day the rule can hit, and the day it counts from. */
+  from: DateString
+  /** The last day it can hit. Left out (or `null`), it goes on, unless the rule has COUNT or UNTIL. */
+  until?: DateString | null
+  /** Returned by `hoursOn()` as `recurring`. */
+  label?: string
+} & ({ hours: WindowSpec[] } | { closed: true } | { breaks: ClockRange[] })
+
+/** The second argument of createSlotEngine() and validateConfig(). */
+export interface EngineOptions {
+  /** `rrule` from @neramjs/recur, for configs with `recurring` rules. */
+  rrule?: (rule: string, defaults: { dtstart: string; tz: string }) => unknown
+}
 
 export interface SlotConfigBase extends Omit<ScheduleSpec, 'hours'> {
   /** The zone the opening hours are in, such as `'Asia/Kolkata'`. Required: always name the zone. */
@@ -215,9 +238,13 @@ export interface SlotConfigJSON {
   minNotice: number
   maxAdvance: number | null
   hours: WeekJSON
-  periods?: { from: string; until: string | null; label?: string; hours: WeekJSON }[]
+  periods?: { from: string; until: string | null; label?: string; hours: WeekJSON; breaks?: Breaks }[]
   /** Left out when there are none, so configs without sessions keep their version. */
   sessions?: SessionJSON[]
+  /** The rules as given. Left out when there are none. */
+  recurring?: RecurringSpec[]
+  /** Only with `recurring`: a rule's hours take the day's breaks. */
+  breaks?: Breaks
   dates: Record<string, WindowJSON[]>
   blocked: { start: string; end: string }[]
 }
@@ -362,6 +389,8 @@ export interface DayHours {
   date: string
   /** The label of the period in force that day, or `null`. */
   period: string | null
+  /** The label (or the rule) of the `recurring` rule that sets the day, when one does. */
+  recurring?: string
   closed: boolean
   /** Windows that open this day. `nextDay` marks one that ends after midnight, at `to` on the next day. */
   open: { from: string; to: string; nextDay?: true; duration: number; step: number; label?: string; capacity?: Capacity; salesOpen?: string }[]
@@ -415,3 +444,182 @@ export interface SlotEngine {
   /** Any time input as epoch milliseconds, or `NaN` when it isn't valid. */
   toInstant(time: TimeInput): number
 }
+
+// ---- createResourceEngine() ----
+
+/** A service: how long it takes, and how long its resource needs after it (clean-up, turnover). */
+export interface ServiceSpec {
+  /** Minutes, an ISO duration ('PT45M') or { minutes: 45 }. */
+  duration: Length
+  /** Time the resource stays busy after the service, not shown to the customer. 0 by default. */
+  after?: Length
+  label?: string
+}
+
+/** One resource: a person, room, court, bay or machine, with its own schedule. */
+export interface ResourceSpec extends Omit<ScheduleSpec, 'hours'> {
+  id: string
+  label?: string
+  /** The services it offers, by id. */
+  services: string[]
+  hours?: Hours
+  sessions?: SessionSpec[]
+  recurring?: RecurringSpec[]
+}
+
+export interface ResourceConfig {
+  tz: string
+  /** Minutes between start times. 15 by default. */
+  step?: Length
+  minNotice?: Length
+  maxAdvance?: Length | null
+  salesOpen?: TimeInput
+  /** Days every resource is closed. Each resource can add its own. */
+  holidays?: DateString[]
+  services: Record<string, ServiceSpec>
+  resources: ResourceSpec[]
+  /** Who `verify()` gives a booking to when several are free: config order (`'first'`, the default), or the one with the fewest booked minutes that day. */
+  assign?: 'first' | 'least-busy'
+}
+
+export interface ResourceConfigJSON {
+  tz: string
+  minNotice: number
+  maxAdvance: number | null
+  assign: 'first' | 'least-busy'
+  services: Record<string, { duration: number; after?: number; label?: string }>
+  resources: ({ id: string; label?: string; services: string[] } & Omit<SlotConfigJSON, 'tz' | 'minNotice' | 'maxAdvance'>)[]
+}
+
+/** A booking for a resource. It blocks only that resource; with `service`, the service's `after` time too. */
+export interface ResourceBooking {
+  resource: string
+  start: TimeInput
+  end: TimeInput
+  service?: string
+  seats?: number
+  type?: string
+}
+
+export interface ResourceQueryOptions {
+  now?: TimeInput
+  bookings?: readonly ResourceBooking[] | null
+  /** One resource's id, or `'any'` (the default). */
+  resource?: string
+  seats?: number
+  type?: string
+}
+
+export interface ResourceSlotsOptions<A extends As = 'neram'> extends ResourceQueryOptions {
+  as?: A
+  limit?: number
+}
+
+export interface ResourceSlot<T> {
+  start: T
+  /** When the service ends, without its `after` time. */
+  end: T
+  service: string
+  label: string | null
+  /** Every resource free for the whole service, in config order. */
+  resources: string[]
+}
+
+export type ResourceCheckResult<R extends string = Reason> =
+  | { ok: true; reason: null; start: number; end: number; duration: number; label: string | null; service: string; resources: string[] }
+  | { ok: false; reason: R; start: null; end: null; duration: null; label: null }
+
+export interface ResourceVerifyRequest {
+  service: string
+  start: TimeInput
+  end?: TimeInput
+  /** A resource the customer chose. Left out (or `'any'`), `verify()` picks one. */
+  resource?: string
+  version?: string
+  seats?: number
+  type?: string
+}
+
+export type ResourceVerifyResult =
+  | { ok: true; reason: null; start: number; end: number; duration: number; label: string | null; service: string; resource: string }
+  | { ok: false; reason: VerifyReason; start: null; end: null; duration: null; label: null }
+
+export interface ResourceEngine {
+  readonly tz: string
+  readonly config: ResourceConfigJSON
+  readonly version: string
+  toJSON(): ResourceConfigJSON
+  /** Resource ids, in config order. */
+  readonly resources: readonly string[]
+  /** Service ids. */
+  readonly services: readonly string[]
+
+  /** Start times in `[from, to)` where a resource that offers the service is free for all of it. */
+  slots<R>(service: string, from: TimeInput, to: TimeInput, options: Omit<ResourceSlotsOptions, 'as'> & { as: (d: Neram) => R }): ResourceSlot<R>[]
+  slots<A extends OutputFormat = 'neram'>(service: string, from: TimeInput, to: TimeInput, options?: ResourceSlotsOptions<A>): ResourceSlot<SlotTime<A>>[]
+  slots<R>(service: string, from: TimeInput, options: Omit<ResourceSlotsOptions, 'as'> & { as: (d: Neram) => R; limit: number }): ResourceSlot<R>[]
+  slots<A extends OutputFormat = 'neram'>(service: string, from: TimeInput, options: ResourceSlotsOptions<A> & { limit: number }): ResourceSlot<SlotTime<A>>[]
+  /** The first start at or after `time`, or `null`. */
+  next<A extends OutputFormat = 'neram'>(service: string, time: TimeInput, options?: Omit<ResourceSlotsOptions<A>, 'limit'>): ResourceSlot<SlotTime<A>> | null
+  /** Whether the service can start at a time, and who is free. An unknown service gives `'invalid'`. */
+  check(service: string, time: TimeInput, options?: ResourceQueryOptions): ResourceCheckResult
+  /** The server's check before saving: config version, end time, and who takes the booking. */
+  verify(request: ResourceVerifyRequest, options?: { now?: TimeInput; bookings?: readonly ResourceBooking[] | null }): ResourceVerifyResult
+  /** One resource's hours on a date, or `null` for an unknown resource or date. */
+  hoursOn(resource: string, date: string): DayHours | null
+  /** One resource's own slot engine, for freeTime() or anything else a slot engine does. */
+  engineFor(resource: string): SlotEngine | null
+  toInstant(time: TimeInput): number
+}
+
+// ---- Booking lifecycle ----
+
+export type BookingStatus = 'held' | 'confirmed' | 'cancelled'
+
+/** A booking record as the lifecycle helpers make it. Times are epoch milliseconds; keep any fields of your own. */
+export interface BookingRecord {
+  id?: string
+  start: number
+  end: number
+  status: BookingStatus
+  /** Only while `held`: when the hold lapses, in epoch milliseconds. */
+  heldUntil?: number
+  confirmedAt?: number
+  cancelledAt?: number
+  /** The start it had before `reschedule()`. */
+  rescheduledFrom?: number
+  service?: string
+  resource?: string
+  seats?: number
+  type?: string
+  session?: string
+  [key: string]: unknown
+}
+
+export interface HoldRequest {
+  start: TimeInput
+  end?: TimeInput
+  version?: string
+  seats?: number
+  type?: string
+  session?: string
+  duration?: Length
+  /** For a resource engine. */
+  service?: string
+  resource?: string
+}
+
+export interface HoldOptions {
+  now?: TimeInput
+  /** Every booking record so far: lapsed holds and cancelled bookings don't count. */
+  bookings?: readonly Record<string, unknown>[] | null
+  /** How long the hold lasts. 10 minutes by default. */
+  ttl?: Length
+  id?: string
+}
+
+export type LifecycleReason = VerifyReason | 'expired' | 'cancelled'
+
+export type LifecycleResult =
+  | { ok: true; booking: BookingRecord }
+  | { ok: false; reason: LifecycleReason; booking?: undefined }

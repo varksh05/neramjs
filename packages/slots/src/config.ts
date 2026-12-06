@@ -76,6 +76,26 @@ export interface Compiled {
   sessions: SessionSpec[]
   /** Every salesOpen given, with its path, for the engine to read in tz. */
   sales: [unknown, string][]
+  /** Repeat rules, in config order: a later rule wins on a day two rules hit. */
+  recurring: RecurringRule[]
+}
+
+/** What `rrule` from @neramjs/recur gives back, as far as slots uses it. */
+export type RRuleFn = (rule: string, defaults: { dtstart: string; tz: string }) => {
+  between(from: number, to: number, options: { as: 'epoch' }): number[]
+}
+
+/** A repeat rule from `recurring`, ready to use. */
+export interface RecurringRule {
+  label: string | null
+  /** The days (day numbers) in [from, to) that the rule hits. */
+  days(from: number, to: number): number[]
+  /** The day's windows when the rule hits: its own hours, none (closed), or the usual windows with breaks cut out. */
+  apply(usual: readonly Window[], s: Schedule, weekday: number): readonly Window[]
+  /** Its windows on a plain day, to find out once whether any run past midnight or count places. */
+  sample: readonly Window[]
+  /** The rule as given, for the normalised config. */
+  json: Record<string, unknown>
 }
 
 /** salesOpen values met while compiling, with their paths. compile() is synchronous, so one list will do. */
@@ -97,9 +117,9 @@ export class Issues {
   }
 }
 
-const isObject = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x)
-const show = (x: unknown) => (typeof x === 'string' ? `"${x}"` : JSON.stringify(x) ?? String(x))
-const join = (path: string, key: string | number) => (typeof key === 'number' ? `${path}[${key}]` : path ? `${path}.${key}` : key)
+export const isObject = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x)
+export const show = (x: unknown) => (typeof x === 'string' ? `"${x}"` : JSON.stringify(x) ?? String(x))
+export const join = (path: string, key: string | number) => (typeof key === 'number' ? `${path}[${key}]` : path ? `${path}.${key}` : key)
 
 /** Levenshtein distance, for "did you mean" on misspelt keys. */
 function distance(a: string, b: string): number {
@@ -112,7 +132,7 @@ function distance(a: string, b: string): number {
   return prev[b.length]
 }
 
-function unknownKeys(value: Record<string, unknown>, allowed: readonly string[], path: string, issues: Issues) {
+export function unknownKeys(value: Record<string, unknown>, allowed: readonly string[], path: string, issues: Issues) {
   for (const key of Object.keys(value)) {
     if (allowed.includes(key)) continue
     const close = allowed.map((a) => [a, distance(key.toLowerCase(), a.toLowerCase())] as const).sort((x, y) => x[1] - y[1])[0]
@@ -121,11 +141,12 @@ function unknownKeys(value: Record<string, unknown>, allowed: readonly string[],
   }
 }
 
-const TOP_KEYS = ['tz', 'duration', 'gap', 'step', 'capacity', 'salesOpen', 'sessions', 'hours', 'breaks', 'holidays', 'dates', 'periods', 'blocked', 'minNotice', 'maxAdvance'] as const
+const TOP_KEYS = ['tz', 'duration', 'gap', 'step', 'capacity', 'salesOpen', 'sessions', 'recurring', 'hours', 'breaks', 'holidays', 'dates', 'periods', 'blocked', 'minNotice', 'maxAdvance'] as const
 const WINDOW_KEYS = ['time', 'from', 'to', 'duration', 'gap', 'step', 'capacity', 'salesOpen', 'label', 'breaks'] as const
 const PERIOD_KEYS = ['from', 'until', 'label', 'hours', 'breaks', 'duration', 'gap', 'step', 'capacity', 'salesOpen'] as const
 const RANGE_KEYS = ['start', 'end'] as const
 const SESSION_KEYS = ['id', 'start', 'duration', 'label', 'capacity', 'salesOpen'] as const
+const RECURRING_KEYS = ['rule', 'from', 'until', 'label', 'hours', 'closed', 'breaks'] as const
 
 // ---------------------------------------------------------------------------
 // Small values
@@ -369,7 +390,7 @@ function checkDefaults(d: Defaults, path: string, issues: Issues) {
 // The whole config
 // ---------------------------------------------------------------------------
 
-export function compile(config: unknown, issues: Issues): Compiled | undefined {
+export function compile(config: unknown, issues: Issues, rrule?: RRuleFn): Compiled | undefined {
   if (!isObject(config)) return issues.add('', `must be an object with tz and hours, got ${show(config)}`)
   unknownKeys(config, TOP_KEYS, '', issues)
 
@@ -392,9 +413,11 @@ export function compile(config: unknown, issues: Issues): Compiled | undefined {
   const advance = config.maxAdvance == null ? Infinity : parseMinutes(config.maxAdvance, 'maxAdvance', issues) ?? Infinity
   if (advance < notice) issues.add('maxAdvance', `(${advance} min) is shorter than minNotice (${notice} min), so nothing could ever be booked`)
 
-  // With sessions, weekly hours are optional: a cinema or a seminar may have only sessions.
-  const hours = config.hours === undefined && Array.isArray(config.sessions) ? {} : config.hours
-  const base = buildSchedule(hours, config.breaks, defaults, '', issues, true)
+  // With sessions, weekly hours are optional: a cinema or a seminar may have only sessions. So with recurring rules.
+  const hours = config.hours === undefined && (Array.isArray(config.sessions) || Array.isArray(config.recurring)) ? {} : config.hours
+  // A break may be there only for days a recurring rule opens, so unused breaks aren't reported with rules.
+  const rules = Array.isArray(config.recurring) && config.recurring.length > 0
+  const base = buildSchedule(hours, config.breaks, defaults, '', issues, !rules)
 
   // Periods: flattened into runs of days that don't overlap. The later-starting period wins (then the later-listed one).
   const periods: { from: number; until: number; index: number; label: string | null; schedule: Schedule; path: string }[] = []
@@ -417,7 +440,7 @@ export function compile(config: unknown, issues: Issues): Compiled | undefined {
       if (p.capacity !== undefined) parseCapacity(p.capacity, join(path, 'capacity'), issues)
       // Without its own breaks a period keeps the config's; `breaks: {}` removes them.
       const ownBreaks = p.breaks !== undefined
-      const schedule = buildSchedule(p.hours, ownBreaks ? p.breaks : config.breaks, periodDefaults, path, issues, ownBreaks)
+      const schedule = buildSchedule(p.hours, ownBreaks ? p.breaks : config.breaks, periodDefaults, path, issues, ownBreaks && !rules)
       if (from === undefined || until === undefined) return
       if (until < from) return issues.add(join(path, 'until'), `is before from (${show(p.from)})`)
       if (seen.has(from)) issues.add(join(path, 'from'), `starts on the same day as ${seen.get(from)}, so only the one listed later is used`)
@@ -518,5 +541,71 @@ export function compile(config: unknown, issues: Issues): Compiled | undefined {
     blocked,
     sessions,
     sales,
+    recurring: compileRecurring(config.recurring, base, issues, rrule),
   }
+}
+
+/** Cut ranges out of windows, as breaks: for a rule's `breaks`. */
+function cutWindows(windows: readonly Window[], ranges: [number, number][]): readonly Window[] {
+  let out = windows as Window[]
+  for (const [bs, be] of ranges.flatMap(bothSides)) {
+    out = out.flatMap((w) => (be <= w.start || bs >= w.end ? [w] : [
+      ...(bs > w.start ? [Object.freeze({ ...w, end: bs })] : []), ...(be < w.end ? [Object.freeze({ ...w, start: be })] : []),
+    ]))
+  }
+  return out.length ? Object.freeze(out) : NO_WINDOWS
+}
+
+/**
+ * `recurring`: repeat rules from @neramjs/recur, each giving a day its own hours, closing it, or adding breaks.
+ * Rules are read as all-day dates in UTC from `from`, so a rule hits whole calendar days.
+ */
+function compileRecurring(list: unknown, base: Schedule, issues: Issues, rrule?: RRuleFn): RecurringRule[] {
+  const out: RecurringRule[] = []
+  if (list === undefined) return out
+  if (!Array.isArray(list)) return issues.add('recurring', 'must be a list like [{ rule: "FREQ=WEEKLY;BYDAY=SA", from: "2027-01-02", hours: ["10:00-14:00"] }]') ?? out
+  if (!rrule && list.length) issues.add('recurring', 'needs rrule from @neramjs/recur: createSlotEngine(config, { rrule })')
+  list.forEach((x: unknown, i: number) => {
+    const path = join('recurring', i)
+    if (!isObject(x)) return issues.add(path, `must be { rule, from, hours | closed | breaks }, got ${show(x)}`)
+    unknownKeys(x, RECURRING_KEYS, path, issues)
+    if (typeof x.rule !== 'string' || !x.rule) issues.add(join(path, 'rule'), `must be a repeat rule like "FREQ=WEEKLY;BYDAY=SA", got ${show(x.rule)}`)
+    const from = x.from === undefined ? issues.add(join(path, 'from'), 'is required: the first day the rule can hit, such as "2027-01-02"') : parseDate(x.from, join(path, 'from'), issues)
+    const until = x.until == null ? Infinity : parseDate(x.until, join(path, 'until'), issues)
+    if (x.label !== undefined && typeof x.label !== 'string') issues.add(join(path, 'label'), `must be a string, got ${show(x.label)}`)
+    const kinds = [x.hours !== undefined, x.closed === true, x.breaks !== undefined].filter(Boolean).length
+    if (x.closed !== undefined && x.closed !== true) issues.add(join(path, 'closed'), `must be true, got ${show(x.closed)}`)
+    if (kinds !== 1) issues.add(path, 'needs one of hours, closed: true or breaks')
+    let apply: RecurringRule['apply'] = () => NO_WINDOWS
+    let sample: readonly Window[] = NO_WINDOWS
+    if (x.hours !== undefined) {
+      const quiet = new Issues(), fits = new Set<string>(), tried = new Set<string>()
+      sample = buildDay(x.hours, base.defaults, [], join(path, 'hours'), issues, fits, tried)
+      for (const p of tried) if (!fits.has(p)) issues.add(p, 'never offers a slot: the slot is longer than the window, or than every part of it between breaks')
+      const built = new WeakMap<Schedule, (readonly Window[])[]>()
+      // Slot settings from the top of the config; breaks from the day's schedule, as for `dates`.
+      apply = (_usual, s, weekday) => {
+        let week = built.get(s)
+        if (!week) built.set(s, (week = []))
+        return (week[weekday] ??= buildDay(x.hours, base.defaults, s.dayBreaks[weekday], path, quiet, new Set(), new Set()))
+      }
+    } else if (x.breaks !== undefined) {
+      const ranges: [number, number][] = []
+      if (!Array.isArray(x.breaks)) issues.add(join(path, 'breaks'), 'must be a list like ["12:00-13:00"]')
+      else x.breaks.forEach((b, k) => { const range = parseRange(b, join(join(path, 'breaks'), k), issues); if (range) ranges.push(range) })
+      apply = (usual) => cutWindows(usual, ranges)
+    }
+    let hits: RecurringRule['days'] = () => []
+    if (rrule && typeof x.rule === 'string' && x.rule && from !== undefined && until !== undefined) {
+      try {
+        const rule = rrule(x.rule, { dtstart: neram.utc(from * DAY).format('YYYY-MM-DD'), tz: 'UTC' })
+        hits = (a, b) => rule.between(a * DAY, b * DAY, { as: 'epoch' }).map((ms) => Math.floor(ms / DAY)).filter((d) => d >= a && d < b && d <= until)
+        hits(from, from + 1) // a rule that can't be expanded says so here
+      } catch (e) {
+        issues.add(join(path, 'rule'), `${show(x.rule)} isn't a repeat rule @neramjs/recur can read: ${(e as Error).message}`)
+      }
+    }
+    out.push({ label: typeof x.label === 'string' ? x.label : null, days: hits, apply, sample, json: JSON.parse(JSON.stringify(x)) })
+  })
+  return out
 }

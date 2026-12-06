@@ -12,3 +12,5 @@
 export { createSlotEngine, validateConfig, SlotConfigError } from './engine.ts'
 export type * from './types.ts'
 export { freeTime } from './free.ts'
+export { createResourceEngine, validateResourceConfig } from './resources.ts'
+export { hold, confirm, cancel, reschedule, active } from './lifecycle.ts'

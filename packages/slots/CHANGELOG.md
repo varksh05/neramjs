@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0 — 2026-12-07
+
+What was planned as 0.3.0 (resources and the booking lifecycle) and 0.4.0 (recurring availability), in one release.
+
+- `createResourceEngine(config, { rrule? })`: several resources (staff, rooms, courts, bays), each with its own
+  schedule (anything a slot config takes), and `services` with a `duration`, an `after` clean-up time and a `label`.
+  `slots(service, …)`, `next()`, `check()` and `verify()`, which picks a resource by `assign: 'first'` (config order)
+  or `'least-busy'` (fewest booked minutes that day). Bookings are `{ resource, start, end, service? }`.
+  `hoursOn(resource, date)`, `engineFor(resource)`, `config`, `version`. `validateResourceConfig()` lists problems,
+  with paths under the resource they belong to. A separate export (about 2.1 KB).
+- The booking lifecycle: `hold(engine, request, { now, bookings, ttl, id })`, `confirm()`, `cancel()`,
+  `reschedule()` and `active()`, on plain records with `status: 'held' | 'confirmed' | 'cancelled'`. A lapsed hold
+  stops counting and can't be confirmed (`'expired'`). Works with either engine. A separate export (about 0.8 KB).
+- `recurring`: RRULE repeat rules that give their days their own `hours`, close them, or add `breaks`. Needs `rrule`
+  from @neramjs/recur, passed as `createSlotEngine(config, { rrule })` and `validateConfig(config, { rrule })`. A
+  later rule wins on a day two rules hit; `dates` and `holidays` beat rules, and rules beat `periods`. `hoursOn()`
+  names the rule as `recurring`. `hours` is optional with rules.
+- The JSON Schema covers `recurring`, and describes the resource config as `#/$defs/resourceConfig`.
+- `createSlotEngine` grows to 11.6 KB min+gzip (from 10.5 KB), for `recurring`.
+- Configs that use none of these keep their `version` and behave as before.
+
 ## 0.2.0 — 2026-12-07
 
 - `capacity`: places per slot, at the top of the config, on a window, or in `dates` and `periods`. A number, or places

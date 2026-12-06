@@ -1,6 +1,11 @@
 // Compile-time checks: `npm run typecheck`. Each @ts-expect-error must be an error, or tsc fails.
-import { createSlotEngine, freeTime, validateConfig, SlotConfigError, type SlotConfig, type Slot, type CheckResult, type Reason, type FreeRange } from '../../src/index.ts'
+import {
+  createSlotEngine, freeTime, validateConfig, SlotConfigError, createResourceEngine, hold, confirm, cancel, reschedule, active,
+  type SlotConfig, type Slot, type CheckResult, type Reason, type FreeRange, type RecurringSpec, type ResourceSlot, type VerifyReason,
+  type BookingRecord, type LifecycleReason,
+} from '../../src/index.ts'
 import type { Neram } from 'neramjs'
+import { rrule } from '@neramjs/recur'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
 const expect = <T extends true>() => {}
@@ -105,3 +110,43 @@ expect<Equal<typeof asFn, FreeRange<string>[]>>()
 freeTime(engine, '2026-12-08', '2026-12-09', { as: 'HH:mm' })
 // @ts-expect-error freeTime takes an engine
 freeTime({}, '2026-12-08', '2026-12-09')
+
+// --- recurring ----------------------------------------------------------------
+const barber = createSlotEngine({
+  tz: 'Europe/London', duration: 30,
+  recurring: [
+    { rule: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=SA', from: '2027-03-06', hours: ['09:00-11:00'] },
+    { rule: 'FREQ=MONTHLY;BYDAY=1MO', from: '2027-03-01', closed: true, label: 'Stock day' },
+  ],
+}, { rrule })
+void barber
+// @ts-expect-error a rule needs hours, closed or breaks
+const noAction: RecurringSpec = { rule: 'FREQ=WEEKLY', from: '2027-03-01' }
+void noAction
+
+// --- createResourceEngine ------------------------------------------------------
+const salon = createResourceEngine({
+  tz: 'Asia/Kolkata', step: 15, assign: 'least-busy',
+  services: { haircut: { duration: 45, after: 15 }, colour: { duration: 'PT2H' } },
+  resources: [{ id: 'asha', services: ['haircut', 'colour'], hours: { 'tue-sat': ['10:00-18:00'] } }],
+})
+const rs = salon.slots('haircut', '2027-03-16', '2027-03-17', { as: 'local' })
+expect<Equal<typeof rs, ResourceSlot<string>[]>>()
+const rsNext = salon.slots('haircut', '2027-03-16', { limit: 3 })
+expect<Equal<typeof rsNext, ResourceSlot<Neram>[]>>()
+const rv = salon.verify({ service: 'haircut', start: '2027-03-16T10:00' })
+if (rv.ok) { const who: string = rv.resource; void who } else { const why: VerifyReason = rv.reason; void why }
+// @ts-expect-error assign is 'first' or 'least-busy'
+createResourceEngine({ tz: 'UTC', assign: 'random', services: {}, resources: [] })
+
+// --- lifecycle ------------------------------------------------------------------
+const held = hold(engine, { start: '2026-12-08T09:00' }, { ttl: 'PT5M' })
+if (held.ok) {
+  const b: BookingRecord = held.booking
+  const done = confirm(b, { now: Date.now() })
+  if (!done.ok) { const r: LifecycleReason = done.reason; void r }
+  void cancel(b)
+  void reschedule(salon, b, '2027-03-16T11:00', { bookings: active([b]) })
+}
+// @ts-expect-error hold needs an engine
+hold({}, { start: '2026-12-08T09:00' })

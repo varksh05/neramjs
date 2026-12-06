@@ -1,9 +1,10 @@
 // Example booking API for several resources (staff, rooms, ...). No dependencies: node:http + node:sqlite (Node 24).
 //
 //   GET    /api/team                          for a browser that calculates itself: { config, version }
-//   GET    /api/busy?from&to                  busy times per resource, no customer details: [{ resource, start, end }]
+//   GET    /api/busy?from&to                  busy times per resource, no customer details: [{ resource, service, start, end }]
 //   GET    /api/slots?service&date[&resource] free start times, calculated on the server
-//   POST   /api/bookings                      book: { service, start, resource?, version, name }  (resource: an id or "any")
+//   POST   /api/bookings                      hold for 10 minutes: { service, start, resource?, version, name }  (resource: an id or "any")
+//   POST   /api/bookings/:id/confirm          confirm a hold, once paid; a lapsed hold gives 410
 //   DELETE /api/bookings/:id                  cancel: the time is free again on the next query
 //
 // Run: npm run build, then SLOT_NOW=2027-03-15T09:00:00+05:30 node examples/resources/server.js
@@ -12,7 +13,7 @@ import http from 'node:http'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { neram } from 'neramjs'
-import { createTeam } from './team.js'
+import { createResourceEngine, hold, confirm, cancel } from '@neramjs/slots'
 
 const clock = () => (process.env.SLOT_NOW ? Date.parse(process.env.SLOT_NOW) : Date.now())
 const DAY = 86_400_000
@@ -24,26 +25,41 @@ const MESSAGES = {
   'too-far': 'Too far ahead to book.',
   blocked: 'That time is unavailable.',
   booked: 'Someone has just booked that time.',
-  invalid: 'That is not a valid time.',
+  invalid: 'That is not a valid time or service.',
   'stale-config': 'The hours have changed. Please reload.',
+  mismatch: 'The end time doesn\'t match the service.',
+  expired: 'The hold ran out. Please book again.',
+  cancelled: 'That booking was cancelled.',
 }
 
 // Storage: the database is the only record of bookings. The team (hours, services) comes from a config file here;
-// a real app would keep it in a table and rebuild the team when an admin changes it.
+// a real app would keep it in a table and rebuild the engine when an admin changes it.
 const db = new DatabaseSync(':memory:')
 db.exec(`
   CREATE TABLE bookings (id INTEGER PRIMARY KEY, resource TEXT NOT NULL, service TEXT NOT NULL,
-                         start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, name TEXT NOT NULL);
+                         start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, name TEXT NOT NULL,
+                         status TEXT NOT NULL, held_until INTEGER);
   CREATE INDEX bookings_time ON bookings (start_ms, end_ms);
 `)
+const COLUMNS = 'id, resource, service, start_ms AS start, end_ms AS end, status, held_until AS heldUntil'
 const sql = {
-  // Only the rows that overlap [from, to), and only what the slot calculation needs.
-  busyIn: db.prepare(`SELECT resource, start_ms AS start, end_ms AS end FROM bookings WHERE start_ms < :to AND end_ms > :from`),
-  insert: db.prepare('INSERT INTO bookings (resource, service, start_ms, end_ms, name) VALUES (?, ?, ?, ?, ?)'),
-  remove: db.prepare('DELETE FROM bookings WHERE id = ?'),
+  // Only the rows that overlap [from, to) and still take their place (confirmed, or held and not lapsed), and only
+  // what the slot calculation needs. With the service, its clean-up time blocks the resource too.
+  busyIn: db.prepare(`SELECT resource, service, start_ms AS start, end_ms AS end FROM bookings
+                      WHERE start_ms < :to AND end_ms > :from AND (status = 'confirmed' OR (status = 'held' AND held_until > :now))`),
+  one: db.prepare(`SELECT ${COLUMNS} FROM bookings WHERE id = ?`),
+  insert: db.prepare('INSERT INTO bookings (resource, service, start_ms, end_ms, name, status, held_until) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+  update: db.prepare('UPDATE bookings SET status = ?, held_until = ? WHERE id = ?'),
 }
-const team = createTeam(JSON.parse(readFileSync(new URL('./salon.config.json', import.meta.url), 'utf8')))
-const busy = (from, to) => sql.busyIn.all({ from, to })
+const team = createResourceEngine(JSON.parse(readFileSync(new URL('./salon.config.json', import.meta.url), 'utf8')))
+const busy = (from, to, now = clock()) => sql.busyIn.all({ from, to, now })
+const record = (id) => {
+  const row = sql.one.get(Number(id))
+  if (!row) throw new HttpError(404, 'no such booking')
+  return { ...row, heldUntil: row.heldUntil ?? undefined }
+}
+const save = (b) => sql.update.run(b.status, b.heldUntil ?? null, b.id)
+const iso = (ms) => new Date(ms).toISOString()
 
 const routes = [
   ['GET', /^\/api\/team$/, () => ({ config: team.config, version: team.version, now: clock() })],
@@ -58,9 +74,9 @@ const routes = [
     const day = neram.tz(q.get('date') ?? '', team.tz)
     if (!day.isValid()) throw new HttpError(400, 'date must be like 2027-03-16')
     const [from, to] = [day.valueOf(), day.add(1, 'day').valueOf()]
-    const slots = team.slots(q.get('service'), from, to, { bookings: busy(from, to + DAY), now: clock(), resource: q.get('resource') ?? 'any' })
+    const slots = team.slots(q.get('service'), from, to, { bookings: busy(from - DAY, to + DAY), now: clock(), resource: q.get('resource') ?? 'any', as: 'epoch' })
     const local = (ms) => neram(ms, { zone: team.tz }).format('HH:mm')
-    return slots.map((s) => ({ start: new Date(s.start).toISOString(), time: local(s.start), resources: s.resources }))
+    return slots.map((s) => ({ start: iso(s.start), time: local(s.start), resources: s.resources }))
   }],
 
   ['POST', /^\/api\/bookings$/, async (_, req) => {
@@ -70,20 +86,30 @@ const routes = [
     db.exec('BEGIN IMMEDIATE') // one booking at a time: the check and the insert can't interleave with another request
     try {
       const start = Date.parse(request.start)
-      const result = team.verify(request, { now, bookings: Number.isFinite(start) ? busy(start - DAY, start + DAY) : [] })
-      if (!result.ok) throw new HttpError(409, MESSAGES[result.reason], { reason: result.reason })
+      const bookings = Number.isFinite(start) ? busy(start - DAY, start + DAY, now) : []
+      const { service, resource, version } = request
+      const held = hold(team, { service, start: request.start, resource, version }, { now, bookings, ttl: 'PT10M' })
+      if (!held.ok) throw new HttpError(409, MESSAGES[held.reason], { reason: held.reason })
       // Save the server's start, end and resource, never the client's.
-      const { lastInsertRowid } = sql.insert.run(result.resource, request.service, result.start, result.end, request.name.trim())
+      const b = held.booking
+      const { lastInsertRowid } = sql.insert.run(b.resource, b.service, b.start, b.end, request.name.trim(), b.status, b.heldUntil)
       db.exec('COMMIT')
-      return [201, { id: Number(lastInsertRowid), resource: result.resource, start: new Date(result.start).toISOString(), end: new Date(result.end).toISOString() }]
+      return [201, { id: Number(lastInsertRowid), resource: b.resource, start: iso(b.start), end: iso(b.end), status: b.status, heldUntil: iso(b.heldUntil) }]
     } catch (error) {
       if (db.isTransaction) db.exec('ROLLBACK')
       throw error
     }
   }],
 
+  ['POST', /^\/api\/bookings\/(\d+)\/confirm$/, (_, __, [id]) => {
+    const done = confirm(record(id), { now: clock() })
+    if (!done.ok) throw new HttpError(410, MESSAGES[done.reason], { reason: done.reason })
+    save(done.booking)
+    return { id: Number(id), status: done.booking.status }
+  }],
+
   ['DELETE', /^\/api\/bookings\/(\d+)$/, (_, __, [id]) => {
-    if (!sql.remove.run(Number(id)).changes) throw new HttpError(404, 'no such booking')
+    save(cancel(record(id), { now: clock() }).booking)
     return [204, null]
   }],
 ]
