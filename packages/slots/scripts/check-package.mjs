@@ -19,7 +19,7 @@ const require = createRequire(join(root, 'package.json'))
 const BUDGET = 8_000 // bytes, min+gzip, without neramjs. About 7.2 kB in 0.1.0, most of the growth over the playground being validation messages
 
 // 1. What gets packed
-const [pack] = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8' }))
+const [pack] = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' }))
 const files = pack.files.map((f) => f.path).sort()
 for (const f of files) assert.match(f, /^(dist\/|schema\.json$|README\.md$|LICENSE$|CHANGELOG\.md$|package\.json$)/, `unexpected file in the package: ${f}`)
 for (const f of ['dist/index.js', 'dist/index.cjs', 'dist/index.d.ts', 'dist/index.d.cts', 'schema.json', 'README.md', 'LICENSE', 'CHANGELOG.md']) assert.ok(files.includes(f), `missing from the package: ${f}`)
