@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.2 — unreleased
+## 0.3.2 — 2026-12-10
 
 - `Duration#format`'s type comment listed a `W` (weeks) token that was never supported: weeks are folded into days
   before formatting, so `W` is printed as written. The comment now lists the real tokens. No code changes.

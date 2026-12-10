@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.1 — unreleased
+## 0.3.1 — 2026-12-10
 
 - Types: a resource in `createResourceEngine()` now accepts `holidays`, `dates`, `periods` and `blocked`, as the
   docs say and as it already did at runtime. TypeScript rejected them before. The four keys are a new exported
