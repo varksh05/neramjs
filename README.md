@@ -186,6 +186,19 @@ npm i neramjs @neramjs/natural
 📚 [Compared with other libraries](https://neramjs.dev/docs/comparison/) ·
 [Performance](https://neramjs.dev/docs/performance/)
 
+## Stability
+
+Every package is before 1.0. A patch release never breaks anything; a minor release can, with a migration note.
+Until 1.0, fixes go to each package's latest minor version.
+
+| Package | Status |
+|---|---|
+| `neramjs` 0.5 | stable API, pre-1.0 |
+| `@neramjs/recur`, `@neramjs/cron`, `@neramjs/slots` 0.3 | established, pre-1.0 |
+| `@neramjs/calendar`, `@neramjs/ical`, `@neramjs/natural` 0.1 | new: the API can change in 0.2 |
+
+Details: [Stability and support](https://neramjs.dev/docs/stability/).
+
 ## Playground
 
 Try neramjs without installing it: **[open the playground](https://neramjs.dev/playground/)**.
