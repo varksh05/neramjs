@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 — unreleased
+
+- `Duration#format`'s type comment listed a `W` (weeks) token that was never supported: weeks are folded into days
+  before formatting, so `W` is printed as written. The comment now lists the real tokens. No code changes.
+
 ## 0.3.1 — 2026-12-06
 
 - Add a `funding` link to GitHub Sponsors, shown on npm and by `npm fund`. No code changes.

@@ -38,7 +38,7 @@ await build({
 // A .d.cts can't `export *` from ESM, so each type is named here, with its parameters.
 const TYPES = {
   As: '', Out: '<A>', OutputFormat: '', OutputMap: '', SlotRecord: '', Weekday: '', DayKey: '', Clock: '', ClockRange: '', DateString: '', Length: '',
-  TimeInput: '', Capacity: '', WindowObject: '', WindowSpec: '', Hours: '', Breaks: '', ScheduleSpec: '', Period: '', TimeRange: '',
+  TimeInput: '', Capacity: '', WindowObject: '', WindowSpec: '', Hours: '', Breaks: '', ScheduleSpec: '', DateExceptions: '', Period: '', TimeRange: '',
   SlotConfig: '', SlotConfigBase: '', SessionSpec: '', SessionJSON: '', WindowJSON: '', WeekJSON: '', SlotConfigJSON: '', Reason: '', VerifyReason: '',
   CheckResult: '<R extends string = M.Reason>', Slot: '<T>', PreparedBookings: '', Bookings: '', QueryOptions: '',
   SlotsOptions: "<A extends M.As = 'neram'>", NextOptions: "<A extends M.As = 'neram'>", SlotTime: '<A extends M.As>',
