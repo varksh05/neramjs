@@ -1,4 +1,4 @@
-import { daysInMonth } from './calendar.ts'
+import { daysInMonth, daysInYear, fromDayOfYear, fromWeekDate, weeksInYear } from './calendar.ts'
 import { localeData } from './locale.ts'
 import { parseOffset, type Wall } from './zone.ts'
 
@@ -96,10 +96,43 @@ function fastISO(s: string): Parsed | undefined {
   return { kind: 'wall', wall, offset }
 }
 
+// ISO 8601 week dates (2026-W50-3, 2026W503, 2026-W50) and ordinal dates (2026-344, 2026344),
+// with an optional time after them.
+const ISO_WEEK_RE = /^([+-]\d{6}|\d{4})-?W(\d{2})(?:-?(\d))?(?=$|[T\s])/i
+const ISO_ORDINAL_RE = /^([+-]\d{6}|\d{4})-?(\d{3})(?=$|[T\s])/i
+
+const pad = (n: number, len: number) => String(n).padStart(len, '0')
+
+/** Rewrite a week or ordinal date to a calendar date, so the rest goes through ISO_RE. INVALID when out of range. */
+function calendarForm(str: string): string | Parsed | undefined {
+  let m = ISO_WEEK_RE.exec(str)
+  let date: { y: number; M: number; D: number } | undefined
+  if (m) {
+    const y = Number(m[1])
+    const week = Number(m[2])
+    const day = m[3] ? Number(m[3]) : 1
+    if (week < 1 || week > weeksInYear(y, 1, 4) || day < 1 || day > 7) return INVALID
+    date = fromWeekDate(y, week, day - 1, 1, 4)
+  } else if ((m = ISO_ORDINAL_RE.exec(str))) {
+    const y = Number(m[1])
+    const doy = Number(m[2])
+    if (doy < 1 || doy > daysInYear(y)) return INVALID
+    date = fromDayOfYear(y, doy)
+  } else {
+    return undefined
+  }
+  const year = date.y >= 0 && date.y <= 9999 ? pad(date.y, 4) : (date.y < 0 ? '-' : '+') + pad(Math.abs(date.y), 6)
+  return `${year}-${pad(date.M + 1, 2)}-${pad(date.D, 2)}${str.slice(m[0].length)}`
+}
+
 export function parseISO(str: string): Parsed | undefined {
   const fast = fastISO(str)
   if (fast) return fast
-  const m = ISO_RE.exec(str.trim())
+  let s = str.trim()
+  const cal = calendarForm(s)
+  if (typeof cal === 'object') return cal
+  if (cal !== undefined) s = cal
+  const m = ISO_RE.exec(s)
   if (!m) return undefined
   const wall: Wall = {
     y: Number(m[1]),
@@ -117,9 +150,56 @@ export function parseISO(str: string): Parsed | undefined {
   return { kind: 'wall', wall, offset, zone: m[9] }
 }
 
-export function parseString(str: string): Parsed {
-  const iso = parseISO(str)
-  if (iso) return iso
+// ---------------------------------------------------------------------------
+// Email and HTTP dates: RFC 5322 (2822), RFC 850 and asctime, the three forms RFC 9110 accepts.
+//   Thu, 10 Dec 2026 10:00:00 +0530     Thursday, 10-Dec-26 10:00:00 GMT     Thu Dec 10 10:00:00 2026
+// ---------------------------------------------------------------------------
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+const MON = 'jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec'
+const DOW = '(sun|mon|tue|wed|thu|fri|sat)[a-z]*'
+const HMS = '(\\d{1,2}):(\\d{2})(?::(\\d{2}))?'
+const ZONES: Record<string, number> = { ut: 0, utc: 0, gmt: 0, z: 0, est: -300, edt: -240, cst: -360, cdt: -300, mst: -420, mdt: -360, pst: -480, pdt: -420 }
+const RFC2822_RE = new RegExp(`^(?:${DOW},?\\s+)?(\\d{1,2})[\\s-]+(${MON})[\\s-]+(\\d{2,4})\\s+${HMS}\\s*([+-]\\d{4}|[a-z]{1,3})$`, 'i')
+const ASCTIME_RE = new RegExp(`^${DOW}\\s+(${MON})\\s+(\\d{1,2})\\s+${HMS}\\s+(\\d{4})$`, 'i')
+
+function parseRFC2822(str: string): Parsed | undefined {
+  let dow: string | undefined, D: string, mon: string, y: string, h: string, mi: string, sec: string | undefined, zone: string
+  let m = RFC2822_RE.exec(str)
+  if (m) [, dow, D, mon, y, h, mi, sec, zone] = m
+  else if ((m = ASCTIME_RE.exec(str))) {
+    ;[, dow, mon, D, h, mi, sec, y] = m
+    zone = 'GMT'
+  } else return undefined
+  let offset = ZONES[zone.toLowerCase()]
+  if (/^[+-]/.test(zone)) {
+    const oh = Number(zone.slice(1, 3))
+    const om = Number(zone.slice(3))
+    if (oh > 23 || om > 59) return INVALID
+    offset = (zone[0] === '-' ? -1 : 1) * (oh * 60 + om)
+  }
+  if (offset === undefined) return undefined
+  // Two- and three-digit years, as RFC 5322 section 4.3 says.
+  let year = Number(y)
+  if (y.length === 2) year += year < 50 ? 2000 : 1900
+  else if (y.length === 3) year += 1900
+  const wall: Wall = { y: year, M: MONTHS.indexOf(mon.toLowerCase()), D: Number(D), h: Number(h), m: Number(mi), s: Number(sec ?? 0), ms: 0 }
+  if (!validWall(wall) || wall.h === 24) return INVALID
+  if (wall.s === 60) wall.s = 59
+  // A weekday that doesn't match the date means the text is wrong.
+  if (dow && DAYS.indexOf(dow.toLowerCase()) !== new Date(Date.UTC(year, wall.M, wall.D)).getUTCDay()) return INVALID
+  return { kind: 'wall', wall, offset }
+}
+
+/**
+ * Parse text with no format: ISO 8601 / RFC 9557, then email and HTTP dates, then (unless `fallback`
+ * is false) the runtime's Date.parse, whose results differ between engines.
+ */
+export function parseString(str: string, fallback = true): Parsed {
+  const parsed = parseISO(str) ?? parseRFC2822(str.trim())
+  if (parsed) return parsed
+  if (!fallback) return INVALID
   const native = Date.parse(str)
   return Number.isNaN(native) ? INVALID : { kind: 'epoch', ms: native }
 }
@@ -129,7 +209,7 @@ export function parseString(str: string): Parsed {
 // ---------------------------------------------------------------------------
 
 const PARSE_TOKEN =
-  /\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|Do|DD|D|dddd|ddd|dd|HH|H|hh|h|kk|k|mm|m|ss|s|S{1,3}|A|a|ZZ|Z|X|x/g
+  /\[([^\]]*)\]|YYYY|YY|GGGG|gggg|MMMM|MMM|MM|M|Qo|Q|DDDD|DDD|Do|DD|D|dddd|ddd|dd|d|E|HH|H|hh|h|kk|k|mm|m|ss|s|S{1,9}|A|a|ZZ|Z|X|x|WW|W|ww|w/g
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -150,6 +230,18 @@ interface Acc {
   pm?: boolean
   offset?: number
   epoch?: number
+  /** Quarter, 1-4 */
+  Q?: number
+  /** Day of the year, 1-366 */
+  doy?: number
+  /** ISO week-year, ISO week, ISO weekday (1 = Monday … 7) */
+  isoY?: number
+  isoW?: number
+  isoE?: number
+  /** Locale week-year, locale week, weekday (0 = Sunday … 6) */
+  locY?: number
+  locW?: number
+  dow?: number
 }
 
 type Setter = (v: string, acc: Acc) => void
@@ -158,7 +250,11 @@ const num = (k: keyof Acc): Setter => (v, a) => {
   ;(a as Record<string, number>)[k] = Number(v)
 }
 
-export function parseFormat(input: string, format: string, locale: string): Parsed {
+/**
+ * Parse with a Day.js-style format. `weekStart` (0 = Sunday … 6) overrides the locale's first day
+ * of the week for the w, ww and gggg tokens.
+ */
+export function parseFormat(input: string, format: string, locale: string, weekStart?: number): Parsed {
   const ld = localeData(locale)
   const setters: Setter[] = []
   let pattern = ''
@@ -176,6 +272,36 @@ export function parseFormat(input: string, format: string, locale: string): Pars
       case 'YYYY':
         pattern += '([+-]?\\d{4,6})'
         setters.push(num('y'))
+        break
+      case 'GGGG':
+      case 'gggg':
+        pattern += '([+-]?\\d{4,6})'
+        setters.push(num(tok === 'GGGG' ? 'isoY' : 'locY'))
+        break
+      case 'Q':
+      case 'Qo':
+        pattern += tok === 'Q' ? '([1-4])' : '([1-4])(?:st|nd|rd|th|\\.)?'
+        setters.push(num('Q'))
+        break
+      case 'DDDD':
+      case 'DDD':
+        pattern += tok === 'DDDD' ? '(\\d{3})' : '(\\d{1,3})'
+        setters.push(num('doy'))
+        break
+      case 'WW':
+      case 'W':
+      case 'ww':
+      case 'w':
+        pattern += tok.length === 2 ? '(\\d{2})' : '(\\d{1,2})'
+        setters.push(num(tok[0] === 'W' ? 'isoW' : 'locW'))
+        break
+      case 'E':
+        pattern += '([1-7])'
+        setters.push(num('isoE'))
+        break
+      case 'd':
+        pattern += '([0-6])'
+        setters.push(num('dow'))
         break
       case 'YY':
         pattern += '(\\d{2})'
@@ -256,9 +382,9 @@ export function parseFormat(input: string, format: string, locale: string): Pars
         setters.push((v, a) => { a.epoch = Number(v) })
         break
       default:
-        // S, SS, SSS — fractional seconds
+        // S … SSSSSSSSS: fractional seconds, kept to the millisecond
         pattern += `(\\d{1,${tok.length}})`
-        setters.push((v, a) => { a.ms = Math.round(Number(`0.${v}`) * 1000) })
+        setters.push((v, a) => { a.ms = Number(v.slice(0, 3).padEnd(3, '0')) })
     }
   }
   pattern += escapeRe(format.slice(last)).replace(/\s+/g, '\\s+')
@@ -278,10 +404,10 @@ export function parseFormat(input: string, format: string, locale: string): Pars
   }
 
   const now = new Date()
+  const date = dateOf(acc, now, locale, weekStart)
+  if (!date) return INVALID
   const wall: Wall = {
-    y: acc.y ?? now.getFullYear(),
-    M: acc.M !== undefined ? acc.M - 1 : acc.y !== undefined ? 0 : now.getMonth(),
-    D: acc.D ?? 1,
+    ...date,
     h,
     m: acc.m ?? 0,
     s: acc.s ?? 0,
@@ -289,4 +415,35 @@ export function parseFormat(input: string, format: string, locale: string): Pars
   }
   if (!validWall(wall)) return INVALID
   return { kind: 'wall', wall, offset: acc.offset }
+}
+
+/**
+ * The date part of what a format matched. A day of the year wins, then an ISO week date, then a
+ * locale week date, then year / quarter / month / day. undefined when a field is out of range.
+ */
+function dateOf(acc: Acc, now: Date, locale: string, weekStart?: number): { y: number; M: number; D: number } | undefined {
+  if (acc.doy !== undefined) {
+    const y = acc.y ?? now.getFullYear()
+    return acc.doy >= 1 && acc.doy <= daysInYear(y) ? fromDayOfYear(y, acc.doy) : undefined
+  }
+  if (acc.isoW !== undefined || acc.isoY !== undefined) {
+    const y = acc.isoY ?? acc.y ?? now.getFullYear()
+    const week = acc.isoW ?? 1
+    const day = acc.isoE ?? 1
+    return week >= 1 && week <= weeksInYear(y, 1, 4) ? fromWeekDate(y, week, day - 1, 1, 4) : undefined
+  }
+  if (acc.locW !== undefined || acc.locY !== undefined) {
+    const rules = localeData(locale).week
+    const firstDay = weekStart ?? rules.firstDay
+    const y = acc.locY ?? acc.y ?? now.getFullYear()
+    const week = acc.locW ?? 1
+    const idx = acc.dow !== undefined ? (acc.dow - firstDay + 7) % 7 : 0
+    return week >= 1 && week <= weeksInYear(y, firstDay, rules.minimalDays)
+      ? fromWeekDate(y, week, idx, firstDay, rules.minimalDays)
+      : undefined
+  }
+  const y = acc.y ?? now.getFullYear()
+  const M = acc.M !== undefined ? acc.M - 1 : acc.Q !== undefined ? (acc.Q - 1) * 3 : acc.y !== undefined ? 0 : now.getMonth()
+  if (acc.M !== undefined && acc.Q !== undefined && Math.floor((acc.M - 1) / 3) + 1 !== acc.Q) return undefined
+  return { y, M, D: acc.D ?? 1 }
 }

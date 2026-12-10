@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2 — 2026-12-10
+
+- Works with neramjs 0.4.0: the `neramjs` peer dependency now allows `^0.4.0` as well. No code changes.
+
 ## 0.3.1 — 2026-12-10
 
 - Types: a resource in `createResourceEngine()` now accepts `holidays`, `dates`, `periods` and `blocked`, as the

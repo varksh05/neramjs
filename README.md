@@ -45,7 +45,7 @@ neram('2026-12-04T09:00:00Z').tz('Asia/Kolkata').format('dddd, D MMM YYYY h:mm A
 - 🌐 **Every language** the runtime knows, with no locale files to import
 - 🔁 **Recurring events, cron and booking slots** in optional packages: `@neramjs/recur`, `@neramjs/cron` and `@neramjs/slots`
 - 🤝 **Same answer on server and browser**, so what you store never depends on the runtime
-- 📦 **Zero dependencies**, about 14 KB gzipped; ESM, CommonJS and a script tag, with TypeScript types
+- 📦 **Zero dependencies**, about 15 KB gzipped; ESM, CommonJS and a script tag, with TypeScript types
 
 ---
 

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.4.0 — 2026-12-10
+
+Parsing and week calculations, the first step of [ROADMAP.md](ROADMAP.md).
+
+- **Parsing without a format:**
+  - ISO 8601 week dates (`2026-W50-3`, `2026W503`, `2026-W50`) and ordinal dates (`2026-344`, `2026344`), with or
+    without a time after them. An out-of-range week or day (`2025-W53`, `2026-366`) is invalid.
+  - Email and HTTP dates: RFC 5322 (`Thu, 10 Dec 2026 10:00:00 +0530`, `GMT`, `UT`, US zone names), RFC 850
+    (`Thursday, 10-Dec-26 10:00:00 GMT`) and asctime (`Thu Dec 10 10:00:00 2026`). These no longer go to
+    `Date.parse`, so every engine reads them the same. A weekday that doesn't match the date makes them invalid.
+  - New `fallback` option, per call or in `neram.config()`: `false` makes text neram doesn't recognise invalid
+    instead of handing it to `Date.parse`. Default `true`, as before.
+- **Parsing with a format:** `GGGG`, `gggg`, `W`, `WW`, `w`, `ww`, `E`, `d`, `Q`, `Qo`, `DDD`, `DDDD` and `S` up to
+  nine digits now parse, so every date token `format()` writes can be read back. Locale week tokens use the locale's
+  first day of the week, or `weekStart`. Fractions past milliseconds are cut, not rounded.
+- **Weeks:**
+  - `week(n)`, `isoWeek(n)`, `weekYear(n)` and `isoWeekYear(n)` set as well as get. Setting a week-year keeps the
+    week number and weekday (week 53 becomes 52 in a year without one).
+  - New `weeksInYear()`, `weeksInWeekYear()` and `isoWeeksInISOWeekYear()`.
+  - New `weekOfMonth()`: the row (1-6) in a month calendar whose weeks start on the locale's first day.
+- `npm run test:package` fails when core is over 17 KB gzipped. Core is about 15 KB.
+
 ## 0.3.3 — 2026-12-10
 
 - The docs moved to https://neramjs.dev. The README, the docs badge and the package homepage now link there. No code

@@ -1,4 +1,4 @@
-import { daysInMonth, dayOfYear, isLeapYear, weekOfYear, weeksInYear } from './calendar.ts'
+import { daysInMonth, dayOfYear, fromWeekDate, isLeapYear, weekOfYear, weeksInYear } from './calendar.ts'
 import { Duration, type DurationInput, duration, isDuration } from './duration.ts'
 import { formatDate } from './format.ts'
 import { clean, intlSettings } from './intl.ts'
@@ -62,10 +62,16 @@ export interface ParseOptions {
    * 'earlier', 'later', or 'reject' for an invalid date.
    */
   disambiguation?: Disambiguation
+  /**
+   * Text without a format that isn't ISO 8601, RFC 9557 or an email/HTTP date goes to the runtime's
+   * Date.parse, which reads it differently in different engines. false makes it invalid instead.
+   * Default: neram.config().fallback, which is true.
+   */
+  fallback?: boolean
 }
 
 /** Options for neram.tz(input, zone, options). */
-export type TzOptions = Pick<ParseOptions, 'format' | 'strict' | 'locale' | 'disambiguation'>
+export type TzOptions = Pick<ParseOptions, 'format' | 'strict' | 'locale' | 'disambiguation' | 'fallback'>
 
 export interface NeramConfig {
   locale: string
@@ -76,6 +82,8 @@ export interface NeramConfig {
    * plain spaces, so server and browser strings compare equal. Default true.
    */
   normalizeSpaces: boolean
+  /** Send unrecognised text to Date.parse when no format is given. Default true. See ParseOptions.fallback. */
+  fallback: boolean
 }
 
 /** What this runtime is using, for comparing a server with a browser. */
@@ -116,7 +124,7 @@ export interface BusinessDayOptions {
 
 type Inclusivity = '()' | '[]' | '[)' | '(]'
 
-const config: NeramConfig = { locale: 'en', zone: 'local', normalizeSpaces: true }
+const config: NeramConfig = { locale: 'en', zone: 'local', normalizeSpaces: true, fallback: true }
 
 const intlCache = new Map<string, Intl.DateTimeFormat>()
 
@@ -322,30 +330,82 @@ export class Neram {
     return v === undefined ? wd : this.#addDays(v - wd)
   }
 
-  /** Locale week of the year (uses the locale's first day and minimal-days rule). */
-  week(): number {
-    const w = this.#wall()
-    return weekOfYear(w.y, w.M, w.D, this.#weekStartDay(), localeData(this.#locale).week.minimalDays).week
+  #weekRule(): [firstDay: number, minimalDays: number] {
+    return [this.#weekStartDay(), localeData(this.#locale).week.minimalDays]
   }
 
-  weekYear(): number {
-    const w = this.#wall()
-    return weekOfYear(w.y, w.M, w.D, this.#weekStartDay(), localeData(this.#locale).week.minimalDays).year
+  /** Move to the same week number and weekday in another week-year, keeping the time. */
+  #setWeekYear(y: number, week: number, idx: number, firstDay: number, minimalDays: number): Neram {
+    if (!this.isValid()) return this
+    const d = fromWeekDate(y, Math.min(week, weeksInYear(y, firstDay, minimalDays)), idx, firstDay, minimalDays)
+    return this.#fromWall({ ...this.#wall(), ...d })
   }
 
-  /** ISO 8601 week number, 1-53. */
-  isoWeek(): number {
+  /** Locale week of the year (uses the locale's first day and minimal-days rule). Set it to move by whole weeks. */
+  week(): number
+  week(v: number): Neram
+  week(v?: number): number | Neram {
+    if (v !== undefined) return this.set('week', v)
+    const w = this.#wall()
+    return weekOfYear(w.y, w.M, w.D, ...this.#weekRule()).week
+  }
+
+  /** The year the locale week belongs to. Setting it keeps the week number and weekday. */
+  weekYear(): number
+  weekYear(v: number): Neram
+  weekYear(v?: number): number | Neram {
+    const w = this.#wall()
+    const rule = this.#weekRule()
+    const cur = weekOfYear(w.y, w.M, w.D, ...rule)
+    return v === undefined ? cur.year : this.#setWeekYear(v, cur.week, this.weekday() as number, ...rule)
+  }
+
+  /** ISO 8601 week number, 1-53. Set it to move by whole weeks. */
+  isoWeek(): number
+  isoWeek(v: number): Neram
+  isoWeek(v?: number): number | Neram {
+    if (v !== undefined) return this.set('isoWeek', v)
     const w = this.#wall()
     return weekOfYear(w.y, w.M, w.D, 1, 4).week
   }
 
-  isoWeekYear(): number {
+  /** The year the ISO week belongs to. Setting it keeps the ISO week number and weekday. */
+  isoWeekYear(): number
+  isoWeekYear(v: number): Neram
+  isoWeekYear(v?: number): number | Neram {
     const w = this.#wall()
-    return weekOfYear(w.y, w.M, w.D, 1, 4).year
+    const cur = weekOfYear(w.y, w.M, w.D, 1, 4)
+    return v === undefined ? cur.year : this.#setWeekYear(v, cur.week, (w.dow + 6) % 7, 1, 4)
   }
 
+  /** Locale weeks in this calendar year: 52 or 53. */
+  weeksInYear(): number {
+    return weeksInYear(this.year(), ...this.#weekRule())
+  }
+
+  /** Locale weeks in this date's week-year, which can differ from the calendar year near 1 January. */
+  weeksInWeekYear(): number {
+    return weeksInYear(this.weekYear(), ...this.#weekRule())
+  }
+
+  /** ISO weeks in this calendar year: 52 or 53. */
   isoWeeksInYear(): number {
     return weeksInYear(this.year(), 1, 4)
+  }
+
+  /** ISO weeks in this date's ISO week-year. */
+  isoWeeksInISOWeekYear(): number {
+    return weeksInYear(this.isoWeekYear(), 1, 4)
+  }
+
+  /**
+   * Week of the month, 1-6: the row this date is on in a month calendar whose weeks start on the
+   * locale's first day (or weekStart).
+   */
+  weekOfMonth(): number {
+    const w = this.#wall()
+    const firstIdx = (w.dow - (w.D - 1) % 7 - this.#weekStartDay() + 14) % 7
+    return Math.floor((w.D - 1 + firstIdx) / 7) + 1
   }
 
   daysInMonth(): number {
@@ -886,11 +946,11 @@ function create(
   else if (typeof input === 'string') {
     const formats = opts.format === undefined ? undefined : Array.isArray(opts.format) ? opts.format : [opts.format]
     if (!formats) {
-      ;({ ms, zone } = resolve(parseString(input), zone, zoneGiven, dis))
+      ;({ ms, zone } = resolve(parseString(input, opts.fallback ?? config.fallback), zone, zoneGiven, dis))
     } else {
       ms = NaN
       for (const f of formats) {
-        const r = resolve(parseFormat(input, f, locale), zone, zoneGiven, dis)
+        const r = resolve(parseFormat(input, f, locale, ws ?? config.weekStart), zone, zoneGiven, dis)
         if (Number.isNaN(r.ms)) continue
         if (opts.strict && new Neram(r.ms, r.zone, locale, ws).format(f) !== input.trim()) continue
         ;({ ms, zone } = r)
@@ -1126,6 +1186,7 @@ export const neram = Object.assign(create, {
     if (next.locale !== undefined) config.locale = canonicalLocale(next.locale)
     if (next.zone !== undefined) config.zone = normalizeZone(next.zone)
     if ('weekStart' in next) config.weekStart = next.weekStart
+    if (next.fallback !== undefined) config.fallback = next.fallback
     if (next.normalizeSpaces !== undefined) intlSettings.normalizeSpaces = config.normalizeSpaces = next.normalizeSpaces
     return { ...config }
   },

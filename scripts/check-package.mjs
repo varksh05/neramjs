@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { gzipSync } from 'node:zlib'
 import { join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 
@@ -29,6 +30,12 @@ for (const t of [...targets, pkg.main, pkg.types, pkg.unpkg]) {
   assert.ok(files.includes(t.replace(/^\.\//, '')), `export target ${t} is missing from the tarball`)
 }
 ok(`tarball: ${files.length} files, ${(packed.size / 1024).toFixed(1)} KB packed, every export target present, no sources or tests`)
+
+// Core size limit (ROADMAP.md): features that don't fit go in their own package.
+const CORE_LIMIT = 17 * 1024
+const coreGz = gzipSync(readFileSync(join(root, 'dist/neram.min.js'))).length
+assert.ok(coreGz <= CORE_LIMIT, `core is ${(coreGz / 1024).toFixed(1)} KB gzipped, over the ${CORE_LIMIT / 1024} KB limit`)
+ok(`core size: ${(coreGz / 1024).toFixed(1)} KB gzipped (limit ${CORE_LIMIT / 1024} KB)`)
 
 // 2. Install into an empty project ------------------------------------------------------------------
 const dir = mkdtempSync(join(tmpdir(), 'neramjs-consumer-'))

@@ -72,3 +72,25 @@ export function weeksInYear(y: number, firstDay: number, minimalDays: number): n
   }
   return 52
 }
+
+/** The calendar date of a 1-based day of the year. Days past the end roll into the next year. */
+export function fromDayOfYear(y: number, doy: number): { y: number; M: number; D: number } {
+  const c = civilFromDays(Math.floor(utcFromParts(y, 0, 1) / 86400000) + doy - 1)
+  return { y: c.y, M: c.M, D: c.D }
+}
+
+/**
+ * The calendar date of a week date: week-year, week number and day index (0 = the rule's first day).
+ * The inverse of weekOfYear().
+ */
+export function fromWeekDate(
+  y: number,
+  week: number,
+  idx: number,
+  firstDay: number,
+  minimalDays: number,
+): { y: number; M: number; D: number } {
+  const jan1Idx = (weekdayOf(y, 0, 1) - firstDay + 7) % 7
+  const week1Start = 7 - jan1Idx >= minimalDays ? 1 - jan1Idx : 8 - jan1Idx
+  return fromDayOfYear(y, week1Start + (week - 1) * 7 + idx)
+}
