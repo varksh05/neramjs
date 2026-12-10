@@ -2,21 +2,21 @@
 
 Where neramjs is going after 0.3.3. Each release builds on the one before it.
 
-**Now:** 0.4.0 (parsing and weeks) and 0.5.0 (intervals) are released, both on 10 December 2026. Next up: 0.6.0, the Calendar / Info API, after deciding on the core size limit.
+**Now:** 0.4.0 (parsing and weeks) and 0.5.0 (intervals) are released, both on 10 December 2026. Next up: the Calendar / Info API, as a new package, `@neramjs/calendar`.
 
-| Priority | Feature | Release | Where | Status |
+| Priority | Feature | Ships in | Where | Status |
 |---|---|---|---|---|
 | P0 | Advanced parsing | 0.4.0 | core | ✅ released |
 | P1 | Advanced week calculations | 0.4.0 | core | ✅ released |
 | P0 | Interval API | 0.5.0 | core | ✅ released |
 | P1 | Interval intersection and splitting | 0.5.0 | core | ✅ released |
-| P1 | Calendar / Info API | 0.6.0 | core | planned |
-| P2 | iCalendar import/export | 0.7.0 | `@neramjs/ical` | planned |
-| P2 | Natural-language date parsing | 0.8.0 | `@neramjs/natural` | planned |
+| P1 | Calendar / Info API | `@neramjs/calendar` 0.1.0 | own package | next |
+| P2 | iCalendar import/export | `@neramjs/ical` 0.1.0 | own package | planned |
+| P2 | Natural-language date parsing | `@neramjs/natural` 0.1.0 | own package | planned |
 
 ## Ground rules
 
-- **Core size limit.** Core is 15.2 KB gzipped after 0.4.0. `scripts/check-package.mjs` fails above 17 KB gzipped. Anything that doesn't fit goes in its own package, like `@neramjs/recur`, `@neramjs/cron` and `@neramjs/slots`.
+- **Core size limit.** Core is 16.8 KB gzipped after 0.5.0. `scripts/check-package.mjs` fails above 17 KB gzipped, and the limit stays: everything left on this roadmap goes in its own package, like `@neramjs/recur`, `@neramjs/cron` and `@neramjs/slots`.
 - **Same API style.** Immutable, zero dependencies, and Day.js or Luxon names wherever one already exists.
 - **Tests for every feature.** Round-trip tests, DST edge cases, the partial-Intl tests (`test/degraded-intl.test.ts`) and real browsers (`npm run test:browsers`).
 - **Docs.** Each release gets a page on neramjs.dev.
@@ -54,15 +54,19 @@ These ship together because both use the week maths in `src/calendar.ts`. Shippe
 - [x] Docs: [Intervals](https://neramjs.dev/docs/intervals).
 - [x] Released with `@neramjs/recur` 0.3.4, `@neramjs/cron` 0.3.4 and `@neramjs/slots` 0.3.3, which allow `neramjs ^0.5.0`.
 
-Core is 16.8 KB gzipped with intervals, close to the 17 KB limit. 0.6.0 needs either a smaller footprint or a decision on the limit.
+Core is 16.8 KB gzipped with intervals, close to the 17 KB limit. Decided 2026-12-10: the Calendar / Info API goes in its own package instead of raising the limit.
 
-## 0.6.0: Calendar / Info API (core)
+## `@neramjs/calendar` 0.1.0: Calendar / Info API (new package) — next
 
-- [ ] `neram.months()`, `neram.weekdays()`, `neram.weekInfo(locale)` and `neram.isValidZone(zone)`.
-- [ ] `neram.zoneInfo(zone, at?)`: the current offset, whether the zone uses DST, and the next offset change (found by binary search over `offsetAt`).
-- [ ] `neram.monthGrid(date, { weekStart, fixedWeeks })`: weeks × days for calendar UIs, each day marked as inside or outside the month. Returns `Interval`s from 0.5.0.
+Its own package because core is at its size limit. It uses only neramjs's public API (no `neramjs/internal`), with a `neramjs ^0.5.0` peer dependency because it returns `Interval`s. Month and weekday names and week rules are already in core (`neram.localeData()`), so the package doesn't repeat them.
 
-## 0.7.0: `@neramjs/ical` (new package)
+- [ ] `monthGrid(date, { weekStart, fixedWeeks })`: weeks × days for calendar UIs, each day an `Interval`, marked as inside or outside the month, today, or a weekend (the locale's weekend).
+- [ ] `zoneInfo(zone, at?)`: the offset now, the standard and daylight offsets, whether the zone uses DST, and the next and previous offset changes (binary search over `utcOffset()`).
+- [ ] `transitions(zone, from, to)`: every offset change in a range.
+- [ ] `isValidZone(zone)` and `isValidLocale(locale)`, which don't throw.
+- [ ] Docs on neramjs.dev and a size budget in the package check, like slots.
+
+## `@neramjs/ical` 0.1.0 (new package)
 
 - [ ] Read and write `VCALENDAR` and `VEVENT`, with the text-format rules: line folding, escaping, parameters, `VALUE=DATE`.
 - [ ] Recurring events use `@neramjs/recur`. A moved occurrence (`RECURRENCE-ID`) becomes a recur move instead of an `EXDATE` + `RDATE` pair.
@@ -70,7 +74,7 @@ Core is 16.8 KB gzipped with intervals, close to the 17 KB limit. 0.6.0 needs ei
 - [ ] `VEVENT` first; `VTODO` and `VFREEBUSY` later.
 - [ ] Test with files exported from Google Calendar, Outlook and Apple Calendar.
 
-## 0.8.0: `@neramjs/natural` (new package)
+## `@neramjs/natural` 0.1.0 (new package)
 
 - [ ] English first: "today", "tomorrow", "next mon", "in 3 days", "3pm", "noon", "end of month", "fri 2–4pm".
 - [ ] Returns `{ date | interval, matched text, ambiguous }`, worked out from a reference date and zone.
@@ -78,4 +82,4 @@ Core is 16.8 KB gzipped with intervals, close to the 17 KB limit. 0.6.0 needs ei
 
 ## Why this order
 
-Parsing and weeks are small core changes that need nothing else. `Interval` is what intersection and splitting, the slots rebuild, the month grid and ranges like "fri 2–4pm" all build on. `@neramjs/ical` needs both recur and intervals. Natural-language parsing is the most work for the least benefit to core, so it comes last.
+Parsing and weeks are small core changes that need nothing else. `Interval` is what intersection and splitting, the month grid and ranges like "fri 2–4pm" all build on. Core is now full, so everything after intervals ships as its own package. `@neramjs/ical` needs both recur and intervals. Natural-language parsing is the most work for the least benefit to core, so it comes last.
