@@ -208,7 +208,8 @@ export class Duration {
   }
 
   /**
-   * Format with tokens: Y M W D H HH m mm s ss SSS (the units of the normalized duration).
+   * Format with tokens: Y YYYY M MM D DD H HH m mm s ss SSS (the units of the normalized duration, where weeks
+   * are folded into days, so there is no week token: `W` is printed as written).
    * `[text]` is literal. Example: neram.duration(5025000).format('H[h] mm[m]') → "1h 23m".
    */
   format(fmt = 'HH:mm:ss'): string {

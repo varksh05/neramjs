@@ -138,6 +138,17 @@ const rv = salon.verify({ service: 'haircut', start: '2027-03-16T10:00' })
 if (rv.ok) { const who: string = rv.resource; void who } else { const why: VerifyReason = rv.reason; void why }
 // @ts-expect-error assign is 'first' or 'least-busy'
 createResourceEngine({ tz: 'UTC', assign: 'random', services: {}, resources: [] })
+// A resource takes the same date exceptions as a slot config.
+createResourceEngine({
+  tz: 'UTC', services: { cut: { duration: 60 } },
+  resources: [{
+    id: 'a', services: ['cut'], hours: { mon: ['09:00-12:00'] },
+    holidays: ['2027-01-04'],
+    dates: { '2027-01-11': ['09:00-10:00'] },
+    periods: [{ from: '2027-02-01', until: '2027-02-28', hours: { mon: ['10:00-12:00'] } }],
+    blocked: [{ start: '2027-01-18T09:00', end: '2027-01-18T10:00' }],
+  }],
+})
 
 // --- lifecycle ------------------------------------------------------------------
 const held = hold(engine, { start: '2026-12-08T09:00' }, { ttl: 'PT5M' })

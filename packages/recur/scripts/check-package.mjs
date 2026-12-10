@@ -41,7 +41,7 @@ const sandbox = { Intl, Date, Math }
 sandbox.globalThis = sandbox
 runInNewContext(readFileSync(require.resolve('neramjs/global'), 'utf8'), sandbox)
 runInNewContext(readFileSync(join(root, 'dist/recur.global.js'), 'utf8'), sandbox)
-assert.deepEqual([...sandbox.neram.recur.rrule(rule).take(2, { as: 'local' })], ['2026-12-07T09:00:00', '2026-12-09T09:00:00']) // copied: the sandbox's arrays are from another realm
+assert.deepEqual([...sandbox.neram.recur.rrule(rule).all({ limit: 2, as: 'local' })], ['2026-12-07T09:00:00', '2026-12-09T09:00:00']) // copied: the sandbox's arrays are from another realm
 assert.ok(sandbox.neram.isNeram(sandbox.neram.recur.rrule(rule).all({ limit: 1 })[0]), 'the script build shares the page\'s neramjs')
 assert.ok(!readFileSync(join(root, 'dist/recur.global.js'), 'utf8').includes('function wallToEpoch'), 'neramjs bundled into recur.global.js')
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 — unreleased
+
+- Types: a resource in `createResourceEngine()` now accepts `holidays`, `dates`, `periods` and `blocked`, as the
+  docs say and as it already did at runtime. TypeScript rejected them before. The four keys are a new exported
+  type, `DateExceptions`, shared by `SlotConfig` and `ResourceSpec`. No runtime changes.
+
 ## 0.3.0 — 2026-12-07
 
 What was planned as 0.3.0 (resources and the booking lifecycle) and 0.4.0 (recurring availability), in one release.

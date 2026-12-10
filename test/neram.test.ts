@@ -357,6 +357,8 @@ describe('durations', () => {
     assert.equal(neram.duration(2, 'hours').humanize(true), 'in 2 hours')
     assert.equal(neram.duration(-3, 'days').humanize(true), '3 days ago')
     assert.equal(neram.duration(5025000).format('H[h] mm[m] ss[s]'), '1h 23m 45s')
+    // Weeks fold into days; there is no week token.
+    assert.equal(neram.duration({ weeks: 1, days: 3 }).format('D'), '10')
     assert.match(neram.duration({ hours: 1, minutes: 30 }).toLocaleString('en'), /1 hour,? (and )?30 minutes/)
   })
 

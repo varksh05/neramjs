@@ -197,9 +197,8 @@ export interface EngineOptions {
   rrule?: (rule: string, defaults: { dtstart: string; tz: string }) => unknown
 }
 
-export interface SlotConfigBase extends Omit<ScheduleSpec, 'hours'> {
-  /** The zone the opening hours are in, such as `'Asia/Kolkata'`. Required: always name the zone. */
-  tz: string
+/** Exceptions to the weekly hours: closed days, special dates, periods and blocked ranges. */
+export interface DateExceptions {
   /** Dates that are closed all day. A holiday wins over `dates` and `periods`. */
   holidays?: DateString[]
   /** Special hours for one date. `[]` closes it. */
@@ -208,6 +207,11 @@ export interface SlotConfigBase extends Omit<ScheduleSpec, 'hours'> {
   periods?: Period[]
   /** One-off ranges that can't be booked. */
   blocked?: TimeRange[]
+}
+
+export interface SlotConfigBase extends Omit<ScheduleSpec, 'hours'>, DateExceptions {
+  /** The zone the opening hours are in, such as `'Asia/Kolkata'`. Required: always name the zone. */
+  tz: string
   /** How soon people can book: `now + minNotice` is the earliest slot. */
   minNotice?: Length
   /** How far ahead people can book. `null` or left out for no limit. */
@@ -457,7 +461,7 @@ export interface ServiceSpec {
 }
 
 /** One resource: a person, room, court, bay or machine, with its own schedule. */
-export interface ResourceSpec extends Omit<ScheduleSpec, 'hours'> {
+export interface ResourceSpec extends Omit<ScheduleSpec, 'hours'>, DateExceptions {
   id: string
   label?: string
   /** The services it offers, by id. */
