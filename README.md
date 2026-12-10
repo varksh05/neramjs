@@ -43,7 +43,7 @@ neram('2026-12-04T09:00:00Z').tz('Asia/Kolkata').format('dddd, D MMM YYYY h:mm A
 - 🕒 **Familiar, chainable API**, immutable values
 - 🌍 **Real time zones**: every IANA zone, daylight saving handled the way Temporal does it
 - 🌐 **Every language** the runtime knows, with no locale files to import
-- 🔁 **Recurring events, cron and booking slots** in optional packages: `@neramjs/recur`, `@neramjs/cron` and `@neramjs/slots`
+- 🔁 **Recurring events, cron, booking slots, calendars, `.ics` files and plain-word dates** in optional packages: `@neramjs/recur`, `@neramjs/cron`, `@neramjs/slots`, `@neramjs/calendar`, `@neramjs/ical` and `@neramjs/natural`
 - 🤝 **Same answer on server and browser**, so what you store never depends on the runtime
 - 📦 **Zero dependencies**, about 15 KB gzipped; ESM, CommonJS and a script tag, with TypeScript types
 
@@ -149,6 +149,37 @@ npm i neramjs @neramjs/slots
 ```
 
 📚 [Booking slots](https://neramjs.dev/docs/slots/)
+
+### Month grids and zone facts: `@neramjs/calendar`
+
+Months as weeks × days for calendar UIs, and a zone's offsets, daylight saving and next clock change.
+
+```bash
+npm i neramjs @neramjs/calendar
+```
+
+📚 [Calendar grids and zones](https://neramjs.dev/docs/calendar/)
+
+### iCalendar files: `@neramjs/ical`
+
+Read and write `.ics` files from Google Calendar, Outlook and Apple Calendar, with repeating events, moved
+occurrences and Windows time-zone names.
+
+```bash
+npm i neramjs @neramjs/recur @neramjs/calendar @neramjs/ical
+```
+
+📚 [iCalendar](https://neramjs.dev/docs/ical/)
+
+### Dates in plain words: `@neramjs/natural`
+
+"tomorrow at 3pm", "next mon", "fri 2–4pm": the date, the words matched, and whether they were ambiguous.
+
+```bash
+npm i neramjs @neramjs/natural
+```
+
+📚 [Natural-language dates](https://neramjs.dev/docs/natural/)
 
 ### More
 

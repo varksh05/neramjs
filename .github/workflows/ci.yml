@@ -129,6 +129,98 @@ jobs:
       - run: node scripts/check-package.mjs
         working-directory: packages/slots
 
+  calendar:
+    name: '@neramjs/calendar · Node ${{ matrix.node }} · ${{ matrix.os }}'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # The tests are TypeScript, which Node runs directly from 22.18.
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      # The package's neramjs dev dependency is this repo, so it needs neramjs built.
+      - run: npm run build
+      - run: npm ci
+        working-directory: packages/calendar
+      - run: npm run typecheck
+        working-directory: packages/calendar
+      - run: npm test
+        working-directory: packages/calendar
+      - run: npm run test:dist
+        working-directory: packages/calendar
+      - run: node scripts/check-package.mjs
+        working-directory: packages/calendar
+
+  ical:
+    name: '@neramjs/ical · Node ${{ matrix.node }} · ${{ matrix.os }}'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # The tests are TypeScript, which Node runs directly from 22.18.
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      # The package's neramjs dev dependency is this repo, so it needs neramjs built.
+      - run: npm run build
+      # It builds on @neramjs/recur and @neramjs/calendar, dev dependencies from this repo.
+      - run: npm ci && npm run build
+        working-directory: packages/recur
+      - run: npm ci && npm run build
+        working-directory: packages/calendar
+      - run: npm ci
+        working-directory: packages/ical
+      - run: npm run typecheck
+        working-directory: packages/ical
+      - run: npm test
+        working-directory: packages/ical
+      - run: npm run test:dist
+        working-directory: packages/ical
+      - run: node scripts/check-package.mjs
+        working-directory: packages/ical
+
+  natural:
+    name: '@neramjs/natural · Node ${{ matrix.node }} · ${{ matrix.os }}'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # The tests are TypeScript, which Node runs directly from 22.18.
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      # The package's neramjs dev dependency is this repo, so it needs neramjs built.
+      - run: npm run build
+      - run: npm ci
+        working-directory: packages/natural
+      - run: npm run typecheck
+        working-directory: packages/natural
+      - run: npm test
+        working-directory: packages/natural
+      - run: npm run test:dist
+        working-directory: packages/natural
+      - run: node scripts/check-package.mjs
+        working-directory: packages/natural
+
   time-zones:
     name: Test · TZ=${{ matrix.tz }}
     runs-on: ubuntu-latest
