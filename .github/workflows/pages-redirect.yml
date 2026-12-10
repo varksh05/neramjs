@@ -1,6 +1,6 @@
 name: Pages redirect
 
-# The docs moved to https://neramjs-website.vercel.app (repo varksh05/neramjs-website).
+# The docs moved to https://neramjs.dev (repo varksh05/neramjs-website).
 # This keeps old links to varksh05.github.io/neramjs working: every page there redirects to the same
 # page on the new site (index.html for the root, 404.html for every other path).
 on:

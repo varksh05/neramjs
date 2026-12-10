@@ -1,5 +1,5 @@
 // The slot engine. neramjs does the calendar work (zones, startOf, add, daylight saving); this file holds the slot rules.
-// Conventions follow neramjs (https://neramjs-website.vercel.app/docs/rules/): the zone is always named, bad dates give
+// Conventions follow neramjs (https://neramjs.dev/docs/rules/): the zone is always named, bad dates give
 // a reason or null, bad settings throw RangeError, and `as` takes the same formats as @neramjs/recur.
 
 import { neram, type Neram } from 'neramjs'

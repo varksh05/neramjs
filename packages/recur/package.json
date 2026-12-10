@@ -19,7 +19,7 @@
     "url": "git+https://github.com/varksh05/neramjs.git",
     "directory": "packages/recur"
   },
-  "homepage": "https://neramjs-website.vercel.app/docs/recurrence/",
+  "homepage": "https://neramjs.dev/docs/recur/",
   "bugs": {
     "url": "https://github.com/varksh05/neramjs/issues"
   },

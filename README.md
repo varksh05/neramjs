@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://neramjs-website.vercel.app/">
+  <a href="https://neramjs.dev/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/varksh05/neramjs/main/assets/wordmark-dark.svg">
       <img src="https://raw.githubusercontent.com/varksh05/neramjs/main/assets/wordmark-light.svg" alt="neramjs logo: the Tamil word நேரம் (time) with an orange dot" height="96">
@@ -17,7 +17,7 @@
   <a href="https://www.npmjs.com/package/neramjs"><picture><source media="(prefers-color-scheme: dark)" srcset="https://badgely.dev/npm/v/neramjs?theme=dark&radius=4"><img src="https://badgely.dev/npm/v/neramjs?theme=light&radius=4" alt="npm version"></picture></a>
   <a href="https://github.com/varksh05/neramjs/actions/workflows/ci.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://badgely.dev/github/actions/varksh05/neramjs/ci.yml?label=tests&theme=dark&radius=4"><img src="https://badgely.dev/github/actions/varksh05/neramjs/ci.yml?label=tests&theme=light&radius=4" alt="Tests"></picture></a>
   <a href="https://www.npmjs.com/package/neramjs"><picture><source media="(prefers-color-scheme: dark)" srcset="https://badgely.dev/npm/types/neramjs?theme=dark&radius=4"><img src="https://badgely.dev/npm/types/neramjs?theme=light&radius=4" alt="TypeScript types included"></picture></a>
-  <a href="https://neramjs-website.vercel.app/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://badgely.dev/badge/docs-neramjs--website.vercel.app-FF6A13?icon=book-open&theme=dark&radius=4"><img src="https://badgely.dev/badge/docs-neramjs--website.vercel.app-FF6A13?icon=book-open&theme=light&radius=4" alt="Docs"></picture></a>
+  <a href="https://neramjs.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://badgely.dev/badge/docs-neramjs.dev-FF6A13?icon=book-open&theme=dark&radius=4"><img src="https://badgely.dev/badge/docs-neramjs.dev-FF6A13?icon=book-open&theme=light&radius=4" alt="Docs"></picture></a>
   <a href="./LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://badgely.dev/github/license/varksh05/neramjs?theme=dark&radius=4"><img src="https://badgely.dev/github/license/varksh05/neramjs?theme=light&radius=4" alt="License: MIT"></picture></a>
 </p>
 
@@ -54,9 +54,9 @@ neram('2026-12-04T09:00:00Z').tz('Asia/Kolkata').format('dddd, D MMM YYYY h:mm A
 ### Documentation
 
 Guides, the full API and a playground to run code in your browser are at
-**[neramjs-website.vercel.app](https://neramjs-website.vercel.app/)**.
+**[neramjs.dev](https://neramjs.dev/)**.
 For AI agents, the docs are also available as plain text:
-[llms.txt](https://neramjs-website.vercel.app/llms.txt) and [llms-full.txt](https://neramjs-website.vercel.app/llms-full.txt).
+[llms.txt](https://neramjs.dev/llms.txt) and [llms-full.txt](https://neramjs.dev/llms-full.txt).
 
 ### Installation
 
@@ -72,7 +72,7 @@ const neram = require('neramjs') // CommonJS works too
 <script src="https://unpkg.com/neramjs"></script> <!-- window.neram -->
 ```
 
-📚 [Installation guide](https://neramjs-website.vercel.app/docs/installation/)
+📚 [Installation guide](https://neramjs.dev/docs/installation/)
 
 ### API
 
@@ -89,7 +89,7 @@ d.subtract(3, 'hour').from(d)                           // → '3 hours ago'
 d.locale('ta').format('dddd, D MMMM YYYY')              // → 'வெள்ளி, 4 டிசம்பர் 2026'
 ```
 
-📚 [API reference](https://neramjs-website.vercel.app/docs/api/)
+📚 [API reference](https://neramjs.dev/docs/api/)
 
 ### Time zones
 
@@ -102,7 +102,7 @@ neram('2026-12-04T09:00:00.000Z').tz('America/New_York').format('ddd, MMM D [at]
 neram.tz('2026-12-04 18:30', 'Asia/Kolkata').toISOString()                                // → '2026-12-04T13:00:00.000Z'
 ```
 
-📚 [Time zones](https://neramjs-website.vercel.app/docs/time-zones/)
+📚 [Time zones](https://neramjs.dev/docs/time-zones/)
 
 ### Recurring events: `@neramjs/recur`
 
@@ -120,8 +120,8 @@ const standup = rrule({ freq: 'weekly', byDay: ['MO', 'WE', 'FR'], dtstart: '202
 standup.take(2, { from: '2026-12-01', as: 'local' }) // → ['2026-12-07T09:00:00', '2026-12-09T09:00:00']
 ```
 
-📚 [Recurring events](https://neramjs-website.vercel.app/docs/recurrence/) ·
-[Storing rules in a database](https://neramjs-website.vercel.app/docs/storing-rules/)
+📚 [Recurring events](https://neramjs.dev/docs/recur/) ·
+[Storing rules in a database](https://neramjs.dev/docs/recur/storing-rules/)
 
 ### Cron: `@neramjs/cron`
 
@@ -137,7 +137,7 @@ import { cron } from '@neramjs/cron'
 cron('0 9 * * MON-FRI', { tz: 'Asia/Kolkata' }).after('2026-12-04 10:00', { as: 'iso' }) // → '2026-12-07T03:30:00.000Z'
 ```
 
-📚 [Cron](https://neramjs-website.vercel.app/docs/cron/)
+📚 [Cron](https://neramjs.dev/docs/cron/)
 
 ### Booking slots: `@neramjs/slots`
 
@@ -148,16 +148,16 @@ step with one config.
 npm i neramjs @neramjs/slots
 ```
 
-📚 [Booking slots](https://neramjs-website.vercel.app/docs/slots/)
+📚 [Booking slots](https://neramjs.dev/docs/slots/)
 
 ### More
 
-📚 [Compared with other libraries](https://neramjs-website.vercel.app/docs/comparison/) ·
-[Performance](https://neramjs-website.vercel.app/docs/performance/)
+📚 [Compared with other libraries](https://neramjs.dev/docs/comparison/) ·
+[Performance](https://neramjs.dev/docs/performance/)
 
 ## Playground
 
-Try neramjs without installing it: **[open the playground](https://neramjs-website.vercel.app/playground/)**.
+Try neramjs without installing it: **[open the playground](https://neramjs.dev/playground/)**.
 
 ## Sponsor
 

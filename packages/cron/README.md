@@ -25,7 +25,7 @@ job.between('2026-12-01', '2027-01-01', { as: 'epoch' })
 `as` picks how times come back: `'neram'` (the default), `'date'`, `'epoch'`, `'unix'`, `'iso'`, `'zoned'`,
 `'local'`, `'record'`, or a function.
 
-**Docs:** [Cron](https://neramjs-website.vercel.app/docs/cron/)
+**Docs:** [Cron](https://neramjs.dev/docs/cron/)
 
 ## Script tag
 

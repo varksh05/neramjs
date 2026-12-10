@@ -18,7 +18,7 @@
     "url": "git+https://github.com/varksh05/neramjs.git",
     "directory": "packages/cron"
   },
-  "homepage": "https://neramjs-website.vercel.app/docs/cron/",
+  "homepage": "https://neramjs.dev/docs/cron/",
   "bugs": {
     "url": "https://github.com/varksh05/neramjs/issues"
   },
