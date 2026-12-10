@@ -2,26 +2,29 @@
 
 Where neramjs is going after 0.3.3. Each release builds on the one before it.
 
-| Priority | Feature | Release | Where |
-|---|---|---|---|
-| P0 | Advanced parsing | 0.4.0 | core |
-| P1 | Advanced week calculations | 0.4.0 | core |
-| P0 | Interval API | 0.5.0 | core |
-| P1 | Interval intersection and splitting | 0.5.0 | core |
-| P1 | Calendar / Info API | 0.6.0 | core |
-| P2 | iCalendar import/export | 0.7.0 | `@neramjs/ical` |
-| P2 | Natural-language date parsing | 0.8.0 | `@neramjs/natural` |
+**Now:** 0.4.0 is released (10 December 2026). Next up: 0.5.0, the Interval API.
+
+| Priority | Feature | Release | Where | Status |
+|---|---|---|---|---|
+| P0 | Advanced parsing | 0.4.0 | core | ✅ released |
+| P1 | Advanced week calculations | 0.4.0 | core | ✅ released |
+| P0 | Interval API | 0.5.0 | core | in progress |
+| P1 | Interval intersection and splitting | 0.5.0 | core | in progress |
+| P1 | Calendar / Info API | 0.6.0 | core | planned |
+| P2 | iCalendar import/export | 0.7.0 | `@neramjs/ical` | planned |
+| P2 | Natural-language date parsing | 0.8.0 | `@neramjs/natural` | planned |
 
 ## Ground rules
 
-- **Core size limit.** Core is about 15 KB gzipped. `scripts/check-package.mjs` fails above 17 KB gzipped. Anything that doesn't fit goes in its own package, like `@neramjs/recur`, `@neramjs/cron` and `@neramjs/slots`.
+- **Core size limit.** Core is 15.2 KB gzipped after 0.4.0. `scripts/check-package.mjs` fails above 17 KB gzipped. Anything that doesn't fit goes in its own package, like `@neramjs/recur`, `@neramjs/cron` and `@neramjs/slots`.
 - **Same API style.** Immutable, zero dependencies, and Day.js or Luxon names wherever one already exists.
 - **Tests for every feature.** Round-trip tests, DST edge cases, the partial-Intl tests (`test/degraded-intl.test.ts`) and real browsers (`npm run test:browsers`).
 - **Docs.** Each release gets a page on neramjs.dev.
+- **Add-on peer ranges.** On 0.x, `^0.4.0` doesn't include 0.5.0, so every minor release of neramjs also needs patch releases of recur, cron and slots that widen their `neramjs` peer range.
 
-## 0.4.0: Advanced parsing and week calculations (core) ✅
+## 0.4.0: Advanced parsing and week calculations (core) ✅ released 2026-12-10
 
-These ship together because both use the week maths in `src/calendar.ts`.
+These ship together because both use the week maths in `src/calendar.ts`. Shipped with `@neramjs/recur` 0.3.3, `@neramjs/cron` 0.3.3 and `@neramjs/slots` 0.3.2, whose `neramjs` peer range now allows `^0.4.0`. Docs: [Weeks](https://neramjs.dev/docs/weeks), [Parsing](https://neramjs.dev/docs/parsing).
 
 ### Parsing (`src/parse.ts`)
 
@@ -38,7 +41,7 @@ These ship together because both use the week maths in `src/calendar.ts`.
 - [x] `weekOfMonth()`.
 - [x] Check that `startOf('isoWeek')` and `endOf('isoWeek')` work.
 
-## 0.5.0: Interval API, with intersection and splitting (core)
+## 0.5.0: Interval API, with intersection and splitting (core) — in progress
 
 - [ ] `neram.interval(start, end)` and `neram.interval(start, duration)` return an `Interval`: immutable, half-open `[start, end)`, invalid when end comes before start.
 - [ ] Questions: `contains`, `overlaps`, `abutsStart`, `abutsEnd`, `engulfs`, `isEmpty`, `length(unit)`, `toDuration()`, `count(unit)`.
