@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3 — 2026-12-10
+
+- The docs moved to https://neramjs.dev. The README, the docs badge and the package homepage now link there. No code
+  changes.
+
 ## 0.3.2 — 2026-12-10
 
 - `Duration#format`'s type comment listed a `W` (weeks) token that was never supported: weeks are folded into days

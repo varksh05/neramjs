@@ -1,6 +1,6 @@
 {
   "name": "@neramjs/recur",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "RFC 5545 repeat rules (RRULE, RDATE, EXDATE, all-day events) in any time zone, built on neramjs. Readable text, iCalendar round trips, and the right dates across daylight saving.",
   "keywords": [
     "rrule",

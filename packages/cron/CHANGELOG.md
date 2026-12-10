@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 — 2026-12-10
+
+- The docs moved to https://neramjs.dev. The README, the docs badge and the package homepage now link there. No code
+  changes.
+
 ## 0.3.1 — 2026-12-06
 
 - Add a `funding` link to GitHub Sponsors, shown on npm and by `npm fund`. No code changes.
