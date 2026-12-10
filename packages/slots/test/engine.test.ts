@@ -267,7 +267,7 @@ test('isSlot() and slots() agree with mixed windows, breaks and bookings (every 
 })
 
 // ---------------------------------------------------------------------------
-// neramjs conventions (https://neramjs-website.vercel.app/docs/rules/)
+// neramjs conventions (https://neramjs.dev/docs/rules/)
 // ---------------------------------------------------------------------------
 
 test('tz is required (rule 5: always name the zone)', () => {

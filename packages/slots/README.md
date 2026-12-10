@@ -41,7 +41,7 @@ clinic.check('2026-12-08T09:45')                            // { ok: false, reas
 clinic.hoursOn('2026-12-08')                                // windows and breaks, to draw the day
 ```
 
-**Docs:** [neramjs-website.vercel.app/docs/slots](https://neramjs-website.vercel.app/docs/slots/)
+**Docs:** [neramjs.dev/docs/slots](https://neramjs.dev/docs/slots/)
 
 ## What's in it
 

@@ -29,8 +29,8 @@ rrule(parseRRule('DTSTART;TZID=Asia/Kolkata:20261207T090000\nRRULE:FREQ=WEEKLY;B
 `as` picks how dates come back: `'neram'` (the default), `'date'`, `'epoch'`, `'unix'`, `'iso'`, `'zoned'`,
 `'local'`, `'record'`, or a function.
 
-**Docs:** [Recurring events](https://neramjs-website.vercel.app/docs/recurrence/) ·
-[Storing rules in a database](https://neramjs-website.vercel.app/docs/storing-rules/)
+**Docs:** [Recurring events](https://neramjs.dev/docs/recur/) ·
+[Storing rules in a database](https://neramjs.dev/docs/recur/storing-rules/)
 
 ## Script tag
 

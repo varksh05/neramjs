@@ -19,7 +19,7 @@
     "url": "git+https://github.com/varksh05/neramjs.git",
     "directory": "packages/slots"
   },
-  "homepage": "https://neramjs-website.vercel.app/docs/slots/",
+  "homepage": "https://neramjs.dev/docs/slots/",
   "bugs": {
     "url": "https://github.com/varksh05/neramjs/issues"
   },
