@@ -2,14 +2,14 @@
 
 Where neramjs is going after 0.3.3. Each release builds on the one before it.
 
-**Now:** 0.4.0 is released (10 December 2026). Next up: 0.5.0, the Interval API.
+**Now:** 0.4.0 (parsing and weeks) and 0.5.0 (intervals) are released, both on 10 December 2026. Next up: 0.6.0, the Calendar / Info API, after deciding on the core size limit.
 
 | Priority | Feature | Release | Where | Status |
 |---|---|---|---|---|
 | P0 | Advanced parsing | 0.4.0 | core | ✅ released |
 | P1 | Advanced week calculations | 0.4.0 | core | ✅ released |
-| P0 | Interval API | 0.5.0 | core | in progress |
-| P1 | Interval intersection and splitting | 0.5.0 | core | in progress |
+| P0 | Interval API | 0.5.0 | core | ✅ released |
+| P1 | Interval intersection and splitting | 0.5.0 | core | ✅ released |
 | P1 | Calendar / Info API | 0.6.0 | core | planned |
 | P2 | iCalendar import/export | 0.7.0 | `@neramjs/ical` | planned |
 | P2 | Natural-language date parsing | 0.8.0 | `@neramjs/natural` | planned |
@@ -41,15 +41,20 @@ These ship together because both use the week maths in `src/calendar.ts`. Shippe
 - [x] `weekOfMonth()`.
 - [x] Check that `startOf('isoWeek')` and `endOf('isoWeek')` work.
 
-## 0.5.0: Interval API, with intersection and splitting (core) — in progress
+## 0.5.0: Interval API, with intersection and splitting (core) ✅ released 2026-12-10
 
-- [ ] `neram.interval(start, end)` and `neram.interval(start, duration)` return an `Interval`: immutable, half-open `[start, end)`, invalid when end comes before start.
-- [ ] Questions: `contains`, `overlaps`, `abutsStart`, `abutsEnd`, `engulfs`, `isEmpty`, `length(unit)`, `toDuration()`, `count(unit)`.
-- [ ] Combining: `intersection`, `union`, `difference`.
-- [ ] Splitting: `splitBy(duration)`, `splitAt(...dates)`, `divideEqually(n)`. Splitting by days or months follows the calendar, so a DST day isn't cut into fixed 24-hour pieces.
-- [ ] Lists of intervals: `Interval.merge(list)`, `Interval.subtract(list, from)` for free gaps, `Interval.xor(list)`.
-- [ ] Read and write ISO 8601 interval text: `start/end`, `start/P1W`, `P1W/end`.
-- [ ] Rebuild `@neramjs/slots` on top of `Interval`: the private `Intervals` class in `packages/slots/src/engine.ts` goes away, and `freeTime()` uses `Interval.subtract`.
+- [x] `neram.interval(start, end)`, `neram.interval(start, duration)`, `Interval.after()`, `Interval.before()` and `d.until(end)` return an `Interval`: immutable, half-open `[start, end)`, with an `invalidReason` when the end comes before the start.
+- [x] Questions: `contains`, `isBefore`, `isAfter`, `overlaps`, `abutsStart`, `abutsEnd`, `engulfs`, `equals`, `isEmpty`, `length(unit)`, `toDuration()`, `count(unit)`.
+- [x] Combining: `intersection`, `union`, `difference`, `set`.
+- [x] Splitting: `splitBy(duration)`, `splitAt(...dates)`, `divideEqually(n)`. Splitting by days or months follows the calendar, so a DST day isn't cut into fixed 24-hour pieces.
+- [x] Lists of intervals: `Interval.merge(list)` and `Interval.xor(list)`. Free gaps are `hours.difference(...bookings)` (Luxon's name), so the planned `Interval.subtract(list, from)` was dropped.
+- [x] Read and write ISO 8601 interval text: `start/end`, `start/P1W`, `P1W/end`.
+- [x] Text for people: `format(fmt, separator)` and `toLocaleString()`, which uses `Intl.DateTimeFormat#formatRange` ("Dec 10 – 12, 2026").
+- [x] `@neramjs/slots` and intervals: **not rebuilt** on `Interval`. Its private `Intervals` class is a sorted typed-array index with seats, ticket types and session holds that answers overlap checks by binary search; one `Interval` object per booking would make slot checks slower without removing code. Instead, an `Interval` already works as a slots booking (it has `start` and `end`), and `freeTime()` ranges become intervals with `neram.interval(start, end)`. A slots test covers both.
+- [x] Docs: [Intervals](https://neramjs.dev/docs/intervals).
+- [x] Released with `@neramjs/recur` 0.3.4, `@neramjs/cron` 0.3.4 and `@neramjs/slots` 0.3.3, which allow `neramjs ^0.5.0`.
+
+Core is 16.8 KB gzipped with intervals, close to the 17 KB limit. 0.6.0 needs either a smaller footprint or a decision on the limit.
 
 ## 0.6.0: Calendar / Info API (core)
 

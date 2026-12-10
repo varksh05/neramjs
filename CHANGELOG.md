@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0 — 2026-12-10
+
+Intervals, the second step of [ROADMAP.md](ROADMAP.md).
+
+- **New `Interval`:** a span of time from `start` up to, but not including, `end`. Make one with
+  `neram.interval(start, end)`, `neram.interval(start, 'PT2H')`, ISO 8601 text (`'2026-12-10T09:00Z/PT2H'`),
+  `Interval.after(start, length)`, `Interval.before(end, length)` or `d.until(end)`. An end given as text without an
+  offset is read in the start's zone. Invalid intervals say why in `invalidReason`.
+- Questions: `contains`, `isBefore`, `isAfter`, `overlaps`, `abutsStart`, `abutsEnd`, `engulfs`, `equals`, `isEmpty`,
+  `length(unit, float?)`, `toDuration()` and `count(unit)`.
+- Combining: `intersection`, `union`, `difference(...others)` for free time, and `set({ start, end })`.
+  `Interval.merge(list)` joins overlapping and touching intervals; `Interval.xor(list)` keeps time covered once.
+- Splitting: `splitBy(length)`, `splitAt(...dates)` and `divideEqually(n)`. Calendar lengths follow the calendar:
+  months from 31 January give 28 February, then 31 March, and days across a DST change are 23 or 25 hours.
+- Text: `toISO()` (reads back), `format(fmt, separator)`, and `toLocaleString()` with `Intl`'s `formatRange`
+  ("Dec 10 – 12, 2026"). `toJSON()` is the ISO text.
+- New exports: `Interval`, `interval`, `isInterval` and the `IntervalInvalidReason` type.
+
 ## 0.4.0 — 2026-12-10
 
 Parsing and week calculations, the first step of [ROADMAP.md](ROADMAP.md).

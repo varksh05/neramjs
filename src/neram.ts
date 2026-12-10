@@ -4,6 +4,7 @@ import { formatDate } from './format.ts'
 import { clean, intlSettings } from './intl.ts'
 import { canonicalLocale, localeData, publicLocaleData, type NeramLocaleData } from './locale.ts'
 import { parseFormat, parseString, type Parsed } from './parse.ts'
+import { interval, type Interval } from './interval.ts'
 import { formatRelative, pickUnit, type RelativeTimeOptions } from './relative.ts'
 import { FIXED_MS, MS_DAY, MS_WEEK, normalizeUnit, type Unit, type UnitInput } from './units.ts'
 import {
@@ -683,6 +684,11 @@ export class Neram {
   }
 
   /** Whole Duration between two dates, calendar-correct: 1 year 2 months 3 days … */
+  /** The interval from this date up to `end`, which isn't included: neram('09:00').until('17:00'). */
+  until(end: NeramInput): Interval {
+    return interval(this, end)
+  }
+
   durationTo(other: NeramInput): Duration {
     const that = this.#coerce(other)
     if (!this.isValid() || !that.isValid()) return duration(NaN)
@@ -1044,6 +1050,14 @@ function toNerams(args: (NeramInput | NeramInput[])[]): Neram[] {
 }
 
 export const neram = Object.assign(create, {
+  /**
+   * A span of time, [start, end):
+   *   neram.interval(start, end)
+   *   neram.interval(start, 'PT2H')
+   *   neram.interval('2026-12-10T09:00Z/2026-12-10T17:00Z')
+   */
+  interval,
+
   /** Parse in UTC: neram.utc('2026-12-04 10:00') */
   utc(input?: NeramInput, format?: string | string[], strict?: boolean): Neram {
     return create(input, { format, strict, utc: true })

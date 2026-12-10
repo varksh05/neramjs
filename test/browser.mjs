@@ -50,6 +50,19 @@ function checks(neram) {
   check('Tamil month', () => neram.utc('2026-12-04').locale('ta').format('MMMM'))
   check('Japanese format', () => neram.utc('2026-12-04').locale('ja').format('YYYY年M月D日 dddd'))
   check('duration', () => [neram.duration('PT1H30M').asMinutes(), neram.duration({ hours: 2 }).humanize()])
+  check('ISO week and ordinal dates', () => [neram.utc('2026-W50-3').format('YYYY-MM-DD'), neram.utc('2026-344').format('YYYY-MM-DD')])
+  check('HTTP date', () => neram('Thu, 10 Dec 2026 10:00:00 GMT').toISOString())
+  check('fallback off', () => neram('Dec 10 2026', { fallback: false }).isValid())
+  check('week tokens parse', () => neram.utc('2026 50 3', 'gggg ww d').format('YYYY-MM-DD'))
+  check('week of month', () => neram.utc('2026-11-30').weekStart(1).weekOfMonth())
+  check('interval split across DST', () =>
+    neram.interval(neram.tz('2026-03-07', 'America/New_York'), neram.tz('2026-03-10', 'America/New_York')).splitBy({ days: 1 }).map((i) => i.length('hour')))
+  check('interval difference', () =>
+    neram.interval('2026-12-10T08:00Z/2026-12-10T18:00Z').difference(neram.interval('2026-12-10T09:00Z/PT2H')).map((i) => [i.start.toISOString(), i.end.toISOString()]))
+  check('interval in the locale', () => [
+    neram.interval(neram.utc('2026-12-10'), neram.utc('2026-12-12')).toLocaleString({ dateStyle: 'medium' }),
+    neram.interval(neram.utc('2026-12-10 09:00'), 'PT2H30M').toLocaleString({ hour: 'numeric', minute: '2-digit' }),
+  ])
   check('weekly rule across DST', () =>
     rrule({ freq: 'weekly', dtstart: '2026-03-01 09:00', tz: 'America/New_York', count: 3 }).all().map((d) => d.format()))
   check('rule text round trip', () =>

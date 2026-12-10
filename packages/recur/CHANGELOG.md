@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.4 — 2026-12-10
+
+- Works with neramjs 0.5.0: the `neramjs` peer dependency now allows `^0.5.0` as well. No code changes.
+
 ## 0.3.3 — 2026-12-10
 
 - Works with neramjs 0.4.0: the `neramjs` peer dependency now allows `^0.4.0` as well. No code changes.

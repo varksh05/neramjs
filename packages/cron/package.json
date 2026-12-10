@@ -1,6 +1,6 @@
 {
   "name": "@neramjs/cron",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Cron schedules in any time zone, built on neramjs: the next runs, runs between two dates, and the right times across daylight saving.",
   "keywords": [
     "cron",
@@ -69,7 +69,7 @@
     "prepublishOnly": "npm run typecheck && npm run test:dist && node scripts/check-package.mjs"
   },
   "peerDependencies": {
-    "neramjs": "^0.3.0 || ^0.4.0"
+    "neramjs": "^0.3.0 || ^0.4.0 || ^0.5.0"
   },
   "devDependencies": {
     "neramjs": "file:../.."

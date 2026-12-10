@@ -13,6 +13,8 @@ export type {
 } from './neram.ts'
 export type { Disambiguation } from './zone.ts'
 export { Duration, duration, isDuration } from './duration.ts'
+export { Interval, interval, isInterval } from './interval.ts'
+export type { IntervalInvalidReason } from './interval.ts'
 export type { DurationInput, DurationObject, DurationUnit } from './duration.ts'
 export type { RelativeTimeOptions } from './relative.ts'
 export type { Unit, UnitInput } from './units.ts'

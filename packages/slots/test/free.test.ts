@@ -150,3 +150,20 @@ test('every slot of a year lies inside free time, in four zones', () => {
     for (let k = 1; k < free.length; k++) assert.ok(free[k - 1].end < free[k].start, `${tz}: ranges ${k - 1} and ${k} touch or overlap`)
   }
 })
+
+// neramjs 0.5 intervals: an Interval has start and end, so it is a booking as it is, and free ranges become
+// intervals with neram.interval(start, end).
+test('neramjs intervals work as bookings and as free time', async () => {
+  const { neram } = await import('neramjs')
+  if (typeof neram.interval !== 'function') return // neramjs before 0.5
+  const shop = createSlotEngine({ tz: 'Asia/Kolkata', duration: 30, hours: { 'mon-fri': ['09:00-12:00'] } })
+  const booking = neram.interval(neram.tz('2027-03-15 10:00', 'Asia/Kolkata'), 'PT1H')
+  const now = Date.parse('2027-03-01T00:00:00Z')
+  assert.deepEqual(
+    shop.slots('2027-03-15', '2027-03-16', { bookings: [booking], as: 'local', now }).map((s) => s.start.slice(11, 16)),
+    ['09:00', '09:30', '11:00', '11:30'],
+  )
+  const free = freeTime(shop, '2027-03-15', '2027-03-16', { bookings: [booking], now }).map((r) => neram.interval(r.start, r.end))
+  assert.deepEqual(free.map((i) => i.format('HH:mm')), ['09:00 – 10:00', '11:00 – 12:00'])
+  assert.ok(free[0].abutsEnd(booking))
+})
