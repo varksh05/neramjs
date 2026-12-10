@@ -1,0 +1,2 @@
+# iCalendar files use CRLF line endings (RFC 5545); keep them, so the tests read real CRLF files.
+*.ics -text
