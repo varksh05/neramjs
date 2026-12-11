@@ -33,3 +33,14 @@ NERAM_DIR=../neram npm run dev              # http://localhost:3000, playground 
 ```
 
 A docs example with a `// → value` comment is an assertion, so the docs cannot drift from the library.
+
+## Releases
+
+- Publish to npm only when code or types change. A README, badge or link change waits for the next real release;
+  docs changes go to the docs site.
+- Every release gets a changelog entry that says what changed for users.
+- Until 1.0, a core minor (0.x.0) may break, so the add-ons accept core minors one by one. Release the add-ons
+  that need it alongside each core minor, with the new minor added to their `neramjs` peer range, so nobody is
+  left with a conflict.
+- Before publishing, run `npm run typecheck`, `npm run test:package` (which also checks the core's gzipped size)
+  and each add-on's tests against the new core.
