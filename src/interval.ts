@@ -296,7 +296,7 @@ export class Interval {
     if (typeof f.formatRange !== 'function' || (fixed && opts.timeZoneName)) {
       return `${this.start.toLocaleString(opts, loc)} – ${this.end.toLocaleString(opts, loc)}`
     }
-    const shift = fixed ? this.start.utcOffset() * 60000 : 0
+    const shift = fixed ? Math.round(this.start.utcOffset() * 60000) : 0
     return f.formatRange(this.start.valueOf() + shift, this.end.valueOf() + shift).replace(/[   ]/g, ' ')
   }
 

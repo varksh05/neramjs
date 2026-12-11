@@ -1,6 +1,6 @@
 import { daysInMonth, dayOfYear, fromWeekDate, isLeapYear, weekOfYear, weeksInYear } from './calendar.ts'
 import { Duration, type DurationInput, duration, isDuration } from './duration.ts'
-import { formatDate } from './format.ts'
+import { formatDate, type Numerals } from './format.ts'
 import { clean, intlSettings } from './intl.ts'
 import { canonicalLocale, localeData, publicLocaleData, type NeramLocaleData } from './locale.ts'
 import { parseFormat, parseString, type Parsed } from './parse.ts'
@@ -9,6 +9,8 @@ import { formatRelative, pickUnit, type RelativeTimeOptions } from './relative.t
 import { FIXED_MS, MS_DAY, MS_WEEK, normalizeUnit, type Unit, type UnitInput } from './units.ts'
 import {
   formatOffset,
+  offsetMs,
+  parseOffset,
   guessZone,
   isFixedZone,
   normalizeZone,
@@ -64,9 +66,9 @@ export interface ParseOptions {
    */
   disambiguation?: Disambiguation
   /**
-   * Text without a format that isn't ISO 8601, RFC 9557 or an email/HTTP date goes to the runtime's
-   * Date.parse, which reads it differently in different engines. false makes it invalid instead.
-   * Default: neram.config().fallback, which is true.
+   * Text without a format that isn't ISO 8601, RFC 9557 or an email/HTTP date is invalid. true sends it to the
+   * runtime's Date.parse instead, which reads it differently in different engines ('12/10/2026' is 10 December
+   * in most of them). Default: neram.config().fallback, which is false.
    */
   fallback?: boolean
 }
@@ -83,8 +85,16 @@ export interface NeramConfig {
    * plain spaces, so server and browser strings compare equal. Default true.
    */
   normalizeSpaces: boolean
-  /** Send unrecognised text to Date.parse when no format is given. Default true. See ParseOptions.fallback. */
+  /** Send unrecognised text to Date.parse when no format is given. Default false. See ParseOptions.fallback. */
   fallback: boolean
+  /** Digits for format() tokens: 'latn' (0-9, the default) or 'locale' (the locale's own). See FormatOptions. */
+  numerals: Numerals
+}
+
+/** Options for format(). */
+export interface FormatOptions {
+  /** 'latn' (0-9) or 'locale' (the locale's own digits, as Intl writes them). Default: neram.config().numerals. */
+  numerals?: Numerals
 }
 
 /** What this runtime is using, for comparing a server with a browser. */
@@ -125,7 +135,7 @@ export interface BusinessDayOptions {
 
 type Inclusivity = '()' | '[]' | '[)' | '(]'
 
-const config: NeramConfig = { locale: 'en', zone: 'local', normalizeSpaces: true, fallback: true }
+const config: NeramConfig = { locale: 'en', zone: 'local', normalizeSpaces: true, fallback: false, numerals: 'latn' }
 
 const intlCache = new Map<string, Intl.DateTimeFormat>()
 
@@ -197,7 +207,7 @@ export class Neram {
       f = new Intl.DateTimeFormat(locale, { ...opts, timeZone })
       intlCache.set(key, f)
     }
-    const out = clean(f.format(fixed ? this.#ms + this.#offset() * 60000 : this.#ms))
+    const out = clean(f.format(fixed ? this.#ms + offsetMs(this.#offset()) : this.#ms))
     return fixed && opts.timeZoneName ? out.replace(/UTC|GMT/, `GMT${formatOffset(this.#offset())}`) : out
   }
 
@@ -540,16 +550,17 @@ export class Neram {
     return this.#zone === 'local'
   }
 
-  /** Offset from UTC in minutes; with an argument, switch to that fixed offset. */
+  /**
+   * Offset from UTC in minutes; with an argument, switch to that fixed offset. Whole minutes for every zone today;
+   * before standard time, zones kept local mean time, so an offset can have seconds: -04:16:48 is -256.8.
+   */
   utcOffset(): number
   utcOffset(offset: number | string, keepLocalTime?: boolean): Neram
   utcOffset(offset?: number | string, keepLocalTime = false): number | Neram {
     if (offset === undefined) return this.#offset()
     let mins: number
     if (typeof offset === 'string') {
-      mins = normalizeZone(offset) === 'UTC' ? 0 : Number.NaN
-      const m = /^([+-])(\d{2}):?(\d{2})$/.exec(offset)
-      if (m) mins = (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]))
+      mins = normalizeZone(offset) === 'UTC' ? 0 : (parseOffset(offset) ?? Number.NaN)
     } else {
       mins = Math.abs(offset) < 16 ? offset * 60 : offset
     }
@@ -594,8 +605,12 @@ export class Neram {
    * Format with Day.js tokens, plus:
    *   W/WW ISO week · GGGG ISO week-year · E ISO weekday · Qo ordinal quarter
    *   z/zzz zone name · S…SSSSSSSSS fraction · L LL LLL LLLL LT LTS (via Intl)
+   *
+   * Digits are 0-9 by default, so a format such as 'YYYY-MM-DD' stays machine-readable in any locale.
+   * `{ numerals: 'locale' }` (or neram.config({ numerals: 'locale' })) writes them as the locale does, as Intl and
+   * the L… tokens already do: '٤ ديسمبر' in ar-EG. X and x stay 0-9.
    */
-  format(fmt = 'YYYY-MM-DDTHH:mm:ssZ'): string {
+  format(fmt = 'YYYY-MM-DDTHH:mm:ssZ', opts: FormatOptions = {}): string {
     if (!this.isValid()) return 'Invalid Date'
     return formatDate(
       {
@@ -605,6 +620,7 @@ export class Neram {
         locale: this.#locale,
         weekStart: this.#weekStartDay(),
         intl: (o) => this.#intl(o),
+        numerals: opts.numerals ?? config.numerals,
       },
       fmt,
     )
@@ -668,7 +684,7 @@ export class Neram {
     const that = this.#coerce(other)
     if (!this.isValid() || !that.isValid()) return NaN
     const u = normalizeUnit(unit) as Unit
-    const wallDelta = this.#ms + this.#offset() * 60000 - (that.#ms + that.#offset() * 60000)
+    const wallDelta = this.#ms + offsetMs(this.#offset()) - (that.#ms + offsetMs(that.#offset()))
     let r: number
     switch (u) {
       case 'year': r = monthDiff(this, that) / 12; break
@@ -898,7 +914,7 @@ function resolve(
   if (parsed.kind === 'epoch') return { ms: parsed.ms, zone }
   let z = zone
   if (parsed.zone && !zoneGiven) z = normalizeZone(parsed.zone)
-  if (parsed.offset !== undefined) return { ms: wallToUtcMs(parsed.wall) - parsed.offset * 60000, zone: z }
+  if (parsed.offset !== undefined) return { ms: wallToUtcMs(parsed.wall) - offsetMs(parsed.offset), zone: z }
   return { ms: wallToEpoch(parsed.wall, z, disambiguation), zone: z }
 }
 
@@ -1201,6 +1217,12 @@ export const neram = Object.assign(create, {
     if (next.zone !== undefined) config.zone = normalizeZone(next.zone)
     if ('weekStart' in next) config.weekStart = next.weekStart
     if (next.fallback !== undefined) config.fallback = next.fallback
+    if (next.numerals !== undefined) {
+      if (next.numerals !== 'latn' && next.numerals !== 'locale') {
+        throw new RangeError(`neram: numerals must be 'latn' or 'locale', got ${String(next.numerals)}`)
+      }
+      config.numerals = next.numerals
+    }
     if (next.normalizeSpaces !== undefined) intlSettings.normalizeSpaces = config.normalizeSpaces = next.normalizeSpaces
     return { ...config }
   },

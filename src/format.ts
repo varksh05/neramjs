@@ -10,7 +10,37 @@ export interface FormatContext {
   weekStart: number
   /** Format with Intl in this instant's zone. */
   intl: (opts: Intl.DateTimeFormatOptions) => string
+  /** 'locale' writes the digits of tokens in the locale's own numerals, as Intl does. Default 'latn' (0-9). */
+  numerals?: Numerals
 }
+
+/**
+ * Which digits numeric tokens use. 'latn' (default): 0-9, whatever the locale. 'locale': the locale's own numerals,
+ * as Intl writes them: Arabic-Indic for 'ar-EG' (٤), Bengali for 'bn' (৪). A locale tag can choose its numerals with
+ * a -u-nu- extension: 'hi-u-nu-deva'.
+ */
+export type Numerals = 'latn' | 'locale'
+
+const digitCache = new Map<string, string[] | null>()
+
+/** The locale's ten digits, or null when they are 0-9. */
+function localeDigits(locale: string): string[] | null {
+  let d = digitCache.get(locale)
+  if (d === undefined) {
+    let digits: string[] | null = null
+    try {
+      const nf = new Intl.NumberFormat(locale, { useGrouping: false })
+      const all = Array.from({ length: 10 }, (_, i) => nf.format(i))
+      if (all.join('') !== '0123456789' && all.every((x) => [...x].length === 1)) digits = all
+    } catch { /* unknown locale: keep 0-9 */ }
+    d = digits
+    digitCache.set(locale, d)
+  }
+  return d
+}
+
+/** Tokens whose digits stay 0-9: Unix timestamps, which are machine values. */
+const MACHINE = new Set(['X', 'x'])
 
 const TOKEN =
   /\[([^\]]*)\]|LTS|LT|LLLL|LLL|LL|L|llll|lll|ll|l|YYYY|YY|GGGG|gggg|MMMM|MMM|MM|M|Qo|Q|DDDD|DDD|Do|DD|D|dddd|ddd|dd|d|E|HH|H|hh|h|kk|k|mm|m|ss|s|S{1,9}|A|a|ZZ|Z|X|x|WW|W|ww|w|zzz|z/g
@@ -93,8 +123,15 @@ export function formatDate(ctx: FormatContext, fmt: string): string {
 
   // Compiled parts alternate literal text (even index) and tokens (odd index).
   const parts = compile(fmt)
+  const digits = ctx.numerals === 'locale' ? localeDigits(locale) : null
+  const tokenText = digits
+    ? (tok: string) => {
+        const v = value(tok)
+        return LOCALIZED[tok] || MACHINE.has(tok) ? v : v.replace(/[0-9]/g, (c) => digits[c.charCodeAt(0) - 48])
+      }
+    : value
   let out = parts[0]
-  for (let i = 1; i < parts.length; i += 2) out += value(parts[i]) + parts[i + 1]
+  for (let i = 1; i < parts.length; i += 2) out += tokenText(parts[i]) + parts[i + 1]
   return out
 }
 

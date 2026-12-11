@@ -4,6 +4,7 @@ export type {
   CalendarOptions,
   DateObject,
   EpochLike,
+  FormatOptions,
   NeramConfig,
   NeramEnvironment,
   NeramInput,
@@ -12,6 +13,7 @@ export type {
   TzOptions,
 } from './neram.ts'
 export type { Disambiguation } from './zone.ts'
+export type { Numerals } from './format.ts'
 export { Duration, duration, isDuration } from './duration.ts'
 export { Interval, interval, isInterval } from './interval.ts'
 export type { IntervalInvalidReason } from './interval.ts'

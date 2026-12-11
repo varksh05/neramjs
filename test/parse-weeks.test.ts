@@ -68,20 +68,26 @@ describe('email and HTTP dates', () => {
 })
 
 describe('fallback', () => {
-  test('fallback: false makes unrecognised text invalid instead of using Date.parse', () => {
-    assert.equal(utc('Dec 10 2026').isValid(), true)
-    assert.equal(utc('Dec 10 2026', { fallback: false }).isValid(), false)
-    assert.equal(neram.tz('Dec 10 2026', 'UTC', { fallback: false }).isValid(), false)
+  test('by default, text neram does not recognise is invalid instead of going to Date.parse', () => {
+    assert.equal(utc('Dec 10 2026').isValid(), false)
+    assert.equal(utc('12/10/2026').isValid(), false) // 10 December or 12 October? neram won't guess
+    assert.equal(neram.tz('Dec 10 2026', 'UTC').isValid(), false)
+    assert.equal(utc('2026-12-10').isValid(), true)
+    assert.equal(utc('Thu, 10 Dec 2026 10:00:00 GMT').isValid(), true)
   })
 
-  test('neram.config({ fallback: false }) sets the default', () => {
+  test('fallback: true sends it to Date.parse', () => {
+    assert.equal(utc('Dec 10 2026', { fallback: true }).isValid(), true)
+    assert.equal(neram.tz('Dec 10 2026', 'UTC', { fallback: true }).isValid(), true)
+  })
+
+  test('neram.config({ fallback: true }) sets the default', () => {
     try {
-      neram.config({ fallback: false })
-      assert.equal(utc('Dec 10 2026').isValid(), false)
-      assert.equal(utc('Dec 10 2026', { fallback: true }).isValid(), true)
-      assert.equal(utc('2026-12-10').isValid(), true)
-    } finally {
       neram.config({ fallback: true })
+      assert.equal(utc('Dec 10 2026').isValid(), true)
+      assert.equal(utc('Dec 10 2026', { fallback: false }).isValid(), false)
+    } finally {
+      neram.config({ fallback: false })
     }
   })
 })

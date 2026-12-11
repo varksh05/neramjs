@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+One breaking change, to parsing. The other changes alter results only for dates before standard time, or add an option.
+
+- **Breaking: text neram doesn't recognise is invalid by default.** Text without a format that isn't ISO 8601,
+  RFC 9557 or an email/HTTP date no longer goes to `Date.parse`, so `neram('12/10/2026')` is invalid instead of
+  silently 10 December. `fallback` now defaults to `false`. To keep the old behaviour, pass `{ fallback: true }` or
+  set `neram.config({ fallback: true })`; better, give a format: `neram('12/10/2026', 'DD/MM/YYYY')`.
+- **Offsets keep their seconds.** Before standard time, zones kept local mean time, with offsets such as `-04:16:48`.
+  neram used to round these to the minute, so old dates could be up to 59 seconds off. Now
+  `neram.tz('1903-03-09 23:42', 'America/Argentina/Ushuaia')` is `03:58:48Z`, as in Temporal, and month arithmetic
+  across such a change keeps the wall time. `utcOffset()` gives a fraction of a minute for these (`-256.8`); `Z` and
+  `ZZ` write the seconds (`-04:16:48`), and ISO text, fixed-offset zones and `utcOffset('-04:16:48')` read them.
+  Offsets in whole minutes, which every zone uses today, are written as before. Wall times now match `Intl` to the
+  second in every zone from 1800 to 1970.
+- **New `numerals` option** for `format()`, per call or in `neram.config()`: `'locale'` writes token digits in the
+  locale's own numerals, as `Intl` and the `L` tokens already do (`'٤ ديسمبر'` in `ar-EG`, not `'4 ديسمبر'`). The default,
+  `'latn'`, keeps 0-9, so formats such as `YYYY-MM-DD` stay machine-readable. `X` and `x` always use 0-9. New
+  `FormatOptions` and `Numerals` types.
+
 ## 0.5.0 — 2026-12-10
 
 Intervals, the second step of [ROADMAP.md](ROADMAP.md).
@@ -111,7 +131,7 @@ Repeat rules and cron move out of neramjs into their own packages, so apps that 
 - Faster time-zone offsets on a day neramjs hasn't seen yet: it now asks `Intl` for the offset alone
   (`timeZoneName: 'longOffset'`) instead of every date field. Converting a date on a new day is about 3× faster;
   dates on days already seen were already cached and stay as fast. Engines without `'longOffset'` use the old
-  method. Offsets are unchanged: checked in every zone from 1800 to 2100.
+  method. Offsets are unchanged: checked to the minute in every zone from 1800 to 2100.
 
 ## 0.2.1 — 2026-12-04
 

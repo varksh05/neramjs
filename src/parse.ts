@@ -11,7 +11,7 @@ const INVALID: Parsed = { kind: 'epoch', ms: NaN }
 
 // ISO 8601 / RFC 3339 / RFC 9557 (Temporal): 2026-12-04T10:30:00.123+05:30[Asia/Kolkata]
 const ISO_RE =
-  /^([+-]\d{6}|\d{4})(?:-?(\d{2})(?:-?(\d{2}))?)?(?:[T\s](\d{2})(?::?(\d{2})(?::?(\d{2})(?:[.,](\d{1,9}))?)?)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?(?:\[!?([^\]=]+)\])?(?:\[[^\]]*\])*$/i
+  /^([+-]\d{6}|\d{4})(?:-?(\d{2})(?:-?(\d{2}))?)?(?:[T\s](\d{2})(?::?(\d{2})(?::?(\d{2})(?:[.,](\d{1,9}))?)?)?)?\s*(Z|[+-]\d{2}(?::?\d{2}(?::?\d{2})?)?)?(?:\[!?([^\]=]+)\])?(?:\[[^\]]*\])*$/i
 
 function validWall(w: Wall): boolean {
   return (
@@ -193,10 +193,10 @@ function parseRFC2822(str: string): Parsed | undefined {
 }
 
 /**
- * Parse text with no format: ISO 8601 / RFC 9557, then email and HTTP dates, then (unless `fallback`
- * is false) the runtime's Date.parse, whose results differ between engines.
+ * Parse text with no format: ISO 8601 / RFC 9557, then email and HTTP dates, then (only when `fallback`
+ * is true) the runtime's Date.parse, whose results differ between engines.
  */
-export function parseString(str: string, fallback = true): Parsed {
+export function parseString(str: string, fallback = false): Parsed {
   const parsed = parseISO(str) ?? parseRFC2822(str.trim())
   if (parsed) return parsed
   if (!fallback) return INVALID
@@ -370,7 +370,7 @@ export function parseFormat(input: string, format: string, locale: string, weekS
         break
       case 'ZZ':
       case 'Z':
-        pattern += '(Z|[+-]\\d{2}:?\\d{2})'
+        pattern += '(Z|[+-]\\d{2}:?\\d{2}(?::?\\d{2})?)'
         setters.push((v, a) => { a.offset = parseOffset(v) ?? NaN })
         break
       case 'X':

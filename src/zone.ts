@@ -33,23 +33,37 @@ export function wallToUtcMs(w: Wall): number {
   return utcFromParts(w.y, w.M, w.D, w.h, w.m, w.s, w.ms)
 }
 
-const FIXED_RE = /^([+-])(\d{2}):?(\d{2})$/
+// ±HH:MM, ±HHMM, and with seconds (±HH:MM:SS, ±HHMMSS) for the local mean time offsets zones used before
+// standard time, such as -04:16:48.
+const FIXED_RE = /^([+-])(\d{2}):?(\d{2})(?::?(\d{2}))?$/
 
+/** An offset in minutes: whole for every zone today, with a fraction for an offset with seconds (-04:16:48 → -256.8). */
 export function parseOffset(str: string): number | undefined {
   if (str === 'Z' || str === 'z') return 0
   const m = FIXED_RE.exec(str) ?? /^([+-])(\d{2})$/.exec(str)
   if (!m) return undefined
   const h = Number(m[2])
   const min = Number(m[3] ?? 0)
-  if (h > 23 || min > 59) return undefined // RFC 9557 / Temporal limit: ±23:59
-  const mins = h * 60 + min
-  return m[1] === '-' ? -mins : mins
+  const sec = Number(m[4] ?? 0)
+  if (h > 23 || min > 59 || sec > 59) return undefined // RFC 9557 / Temporal limit: ±23:59:59
+  const secs = h * 3600 + min * 60 + sec
+  return (m[1] === '-' ? -secs : secs) / 60
 }
 
+/** '+05:30', or '-04:16:48' for an offset with seconds. */
 export function formatOffset(mins: number, sep = ':'): string {
   const sign = mins < 0 ? '-' : '+'
-  const abs = Math.abs(mins)
-  return `${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}${sep}${String(abs % 60).padStart(2, '0')}`
+  const secs = Math.round(Math.abs(mins) * 60)
+  const h = Math.floor(secs / 3600)
+  const m = Math.floor(secs / 60) % 60
+  const s = secs % 60
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${sign}${p(h)}${sep}${p(m)}${s ? `${sep}${p(s)}` : ''}`
+}
+
+/** An offset in minutes as milliseconds, rounded so a fractional offset never leaves a stray fraction of a ms. */
+export function offsetMs(mins: number): number {
+  return Math.round(mins * 60000)
 }
 
 export function isFixedZone(zone: string): boolean {
@@ -165,8 +179,8 @@ function ianaOffset(ms: number, zone: string): number {
     const m = LONG_OFFSET.exec(lf.format(ms))
     if (m) {
       if (!m[1]) return 0
-      const mins = Number(m[2]) * 60 + Number(m[3]) + Number(m[4] ?? 0) / 60
-      return Math.round(m[1] === '-' ? -mins : mins) || 0 // rounded as the formatToParts path rounds
+      const secs = Number(m[2]) * 3600 + Number(m[3]) * 60 + Number(m[4] ?? 0)
+      return (m[1] === '-' ? -secs : secs) / 60 || 0 // keeps the seconds of an offset such as -04:16:48
     }
   }
   return partsOffset(ms, zone)
@@ -189,7 +203,7 @@ function partsOffset(ms: number, zone: string): number {
   }
   if (bc) y = 1 - y
   const floored = ms - (((ms % 1000) + 1000) % 1000)
-  return Math.round((utcFromParts(y, M, D, h, m, s) - floored) / 60000)
+  return Math.round((utcFromParts(y, M, D, h, m, s) - floored) / 1000) / 60 || 0 // to the second, as above
 }
 
 const DAY_MS = 86400000
@@ -231,7 +245,7 @@ export function offsetAtUncached(ms: number, zone: string): number {
 
 const fixedOffsets = new Map<string, number | undefined>()
 
-/** UTC offset in minutes in force in `zone` at instant `ms`. */
+/** UTC offset in minutes in force in `zone` at instant `ms`: a fraction for an offset with seconds. */
 export function offsetAt(ms: number, zone: string): number {
   if (zone === 'UTC') return 0
   if (zone === 'local') return -new Date(ms).getTimezoneOffset() || 0
@@ -278,24 +292,24 @@ export function wallToEpoch(w: Wall, zone: string, disambiguation: Disambiguatio
   const local = wallToUtcMs(w)
   if (zone === 'UTC') return local
   const fixed = parseOffset(zone)
-  if (fixed !== undefined) return local - fixed * 60000
+  if (fixed !== undefined) return local - offsetMs(fixed)
 
   const before = offsetAt(local - 86400000, zone)
   const after = offsetAt(local + 86400000, zone)
   const candidates = new Set([offsetAt(local, zone), before, after])
   const valid: number[] = []
   for (const off of candidates) {
-    if (offsetAt(local - off * 60000, zone) === off) valid.push(off)
+    if (offsetAt(local - offsetMs(off), zone) === off) valid.push(off)
   }
-  if (valid.length === 1) return local - valid[0] * 60000
+  if (valid.length === 1) return local - offsetMs(valid[0])
   if (valid.length > 1) {
     // repeated time: a larger offset is the earlier instant
     if (disambiguation === 'reject') return NaN
-    return local - (disambiguation === 'later' ? Math.min(...valid) : Math.max(...valid)) * 60000
+    return local - offsetMs(disambiguation === 'later' ? Math.min(...valid) : Math.max(...valid))
   }
   // skipped time: read it with the offset from before the gap (moves forward) or after it (moves back)
   if (disambiguation === 'reject') return NaN
-  return local - (disambiguation === 'earlier' ? after : before) * 60000
+  return local - offsetMs(disambiguation === 'earlier' ? after : before)
 }
 
 /** Wall-clock fields of a UTC-ms value (instant + offset), without allocating a Date. */
@@ -312,7 +326,7 @@ export function wallOfMs(t: number): Wall & { dow: number } {
 }
 
 export function wallFromEpoch(ms: number, offset: number): Wall & { dow: number } {
-  return wallOfMs(ms + offset * 60000)
+  return wallOfMs(ms + offsetMs(offset))
 }
 
 /** The runtime's IANA zone, e.g. "Asia/Kolkata". */
