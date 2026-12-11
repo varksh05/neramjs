@@ -86,7 +86,8 @@ function offsetSweep(neram) {
     const d = new Date(0)
     d.setUTCFullYear(y, p.month - 1, +p.day)
     d.setUTCHours(p.hour % 24, +p.minute, +p.second, 0)
-    return Math.round((d.getTime() - (ms - (((ms % 1000) + 1000) % 1000))) / 60000) || 0
+    // to the second: offsets before standard time have seconds (-00:16:08 is -16.133… minutes), and neram keeps them
+    return Math.round((d.getTime() - (ms - (((ms % 1000) + 1000) % 1000))) / 1000) / 60 || 0
   }
   const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : ['America/New_York', 'Europe/London']
   const bad = []
